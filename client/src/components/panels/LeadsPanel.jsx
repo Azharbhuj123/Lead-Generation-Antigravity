@@ -1,26 +1,36 @@
-import { useState } from 'react';
-import Badge from '../Badge';
+import { useEffect, useMemo, useState } from 'react';
 import AiResponseBox from '../AiResponseBox';
+import AlertBanner from '../ui/AlertBanner';
+import EmptyState from '../ui/EmptyState';
+import LeadSkeletonList from '../ui/LeadSkeletonList';
+import Spinner from '../ui/Spinner';
+import ConfirmDialog from '../leads/ConfirmDialog';
+import LeadCard from '../leads/LeadCard';
+import LeadDetailModal from '../leads/LeadDetailModal';
+import LeadForm from '../leads/LeadForm';
+import LeadsStatsBar from '../leads/LeadsStatsBar';
 import { useApp } from '../../context/AppContext';
 import {
-  formatValue,
-  getStageBadgeClass,
-} from '../../utils/helpers';
+  EMPTY_LEAD_FORM,
+  filterAndSortLeads,
+  LEAD_STAGES,
+  leadToForm,
+} from '../../utils/leadForm';
 
-const STAGES = [
-  'New',
-  'Contacted',
-  'Interested',
-  'Demo',
-  'Proposal',
-  'Closed Won',
-  'Closed Lost',
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest first' },
+  { value: 'oldest', label: 'Oldest first' },
+  { value: 'value-high', label: 'Value (high)' },
+  { value: 'value-low', label: 'Value (low)' },
+  { value: 'score-high', label: 'AI score (high)' },
+  { value: 'name', label: 'Name (A–Z)' },
 ];
 
 export default function LeadsPanel() {
   const {
     state,
     addLead,
+    editLead,
     advanceLead,
     removeLead,
     askClaude,
@@ -30,68 +40,157 @@ export default function LeadsPanel() {
     refreshLeads,
     triggerScraper,
   } = useApp();
-  const [showForm, setShowForm] = useState(false);
-  const [filter, setFilter] = useState('All');
+
+  const [panelMode, setPanelMode] = useState(null);
+  const [viewLead, setViewLead] = useState(null);
+  const [editId, setEditId] = useState(null);
+  const [createForm, setCreateForm] = useState({ ...EMPTY_LEAD_FORM });
+  const [editForm, setEditForm] = useState({ ...EMPTY_LEAD_FORM });
+  const [deleteTarget, setDeleteTarget] = useState(null);
+
+  const [search, setSearch] = useState('');
+  const [stageFilter, setStageFilter] = useState('All');
+  const [platformFilter, setPlatformFilter] = useState('All');
+  const [sort, setSort] = useState('newest');
+
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    name: '',
-    role: '',
-    stage: 'New',
-    value: '',
-    notes: '',
-  });
+  const [refreshing, setRefreshing] = useState(false);
   const [ai, setAi] = useState({ loading: false, content: '', active: false });
-  const [actionMsg, setActionMsg] = useState('');
+  const [toast, setToast] = useState(null);
 
-  const leads =
-    filter === 'All'
-      ? state.leads
-      : state.leads.filter((l) => l.stage === filter);
+  const platforms = useMemo(() => {
+    const set = new Set(state.leads.map((l) => l.platform || 'Manual'));
+    return ['All', ...Array.from(set).sort()];
+  }, [state.leads]);
 
-  const handleAdd = async () => {
-    if (!form.name.trim()) return;
-    setSaving(true);
-    setActionMsg('');
+  const leads = useMemo(
+    () =>
+      filterAndSortLeads(state.leads, {
+        search,
+        stage: stageFilter,
+        platform: platformFilter,
+        sort,
+      }),
+    [state.leads, search, stageFilter, platformFilter, sort]
+  );
+
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    stageFilter !== 'All' ||
+    platformFilter !== 'All' ||
+    sort !== 'newest';
+
+  const showToast = (type, message, title) => {
+    setToast({ type, message, title });
+  };
+
+  useEffect(() => {
+    if (!toast || toast.type === 'error') return undefined;
+    const t = setTimeout(() => setToast(null), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
     try {
-      await addLead({
-        name: form.name.trim(),
-        role: form.role || '—',
-        stage: form.stage,
-        value: form.value || 0,
-        notes: form.notes,
-      });
-      setForm({ name: '', role: '', stage: 'New', value: '', notes: '' });
-      setShowForm(false);
+      await refreshLeads();
+      showToast('success', 'Lead list updated from database.');
     } catch (e) {
-      setActionMsg(e.message || 'Failed to save lead');
+      showToast('error', e.message || 'Could not refresh leads.');
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const clearFilters = () => {
+    setSearch('');
+    setStageFilter('All');
+    setPlatformFilter('All');
+    setSort('newest');
+  };
+
+  const openCreate = () => {
+    setPanelMode('create');
+    setCreateForm({ ...EMPTY_LEAD_FORM });
+    setEditId(null);
+    setViewLead(null);
+  };
+
+  const openView = (lead) => {
+    setViewLead(lead);
+    setPanelMode('view');
+  };
+
+  const openEdit = (lead) => {
+    setEditId(lead.id);
+    setEditForm(leadToForm(lead));
+    setPanelMode('edit');
+    setViewLead(null);
+  };
+
+  const closePanels = () => {
+    setPanelMode(null);
+    setViewLead(null);
+    setEditId(null);
+  };
+
+  const handleCreate = async () => {
+    if (!createForm.name.trim()) return;
+    setSaving(true);
+    try {
+      await addLead(createForm);
+      setCreateForm({ ...EMPTY_LEAD_FORM });
+      setPanelMode(null);
+      showToast('success', 'New lead saved to your pipeline.');
+    } catch (e) {
+      showToast('error', e.message || 'Failed to create lead.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!editId || !editForm.name.trim()) return;
+    setSaving(true);
+    try {
+      await editLead(editId, editForm);
+      setPanelMode(null);
+      setEditId(null);
+      showToast('success', 'Lead updated successfully.');
+    } catch (e) {
+      showToast('error', e.message || 'Failed to update lead.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (lead) => {
+    setDeleteTarget(null);
+    setViewLead(null);
+    setPanelMode(null);
+    try {
+      await removeLead(lead.id);
+      showToast('success', `"${lead.name}" was removed.`);
+    } catch (e) {
+      showToast('error', e.message || 'Failed to delete lead.');
     }
   };
 
   const handleAdvance = async (id) => {
     try {
       await advanceLead(id);
+      showToast('success', 'Stage advanced.');
     } catch (e) {
-      setActionMsg(e.message || 'Failed to update lead');
-    }
-  };
-
-  const handleRemove = async (id) => {
-    try {
-      await removeLead(id);
-    } catch (e) {
-      setActionMsg(e.message || 'Failed to delete lead');
+      showToast('error', e.message || 'Failed to update stage.');
     }
   };
 
   const handleScrape = async () => {
-    setActionMsg('');
     try {
       const result = await triggerScraper();
-      setActionMsg(result.message);
+      showToast('info', result.message, 'Scraper started');
     } catch (e) {
-      setActionMsg(e.message || 'Failed to start scraper');
+      showToast('error', e.message || 'Could not start scraper.');
     }
   };
 
@@ -100,7 +199,7 @@ export default function LeadsPanel() {
       (l) => l.stage !== 'Closed Won' && l.stage !== 'Closed Lost'
     );
     if (!active.length) {
-      alert('Add some leads first');
+      showToast('warning', 'Add at least one active lead before running AI scoring.');
       return;
     }
     setAi({ loading: true, content: '', active: true });
@@ -117,224 +216,283 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'API error.',
+        content: e.message || 'AI scoring unavailable. Check your API key.',
         active: true,
       });
     }
   };
 
-  return (
-    <>
-      <div className="topbar">
-        <div>
-          <div className="page-title">Lead Pipeline</div>
-          <div className="page-sub">
-            Live from PostgreSQL · {state.leads.length} leads
+  const listBusy = leadsLoading || refreshing;
+
+  const renderListContent = () => {
+    if (leadsLoading) {
+      return <LeadSkeletonList count={6} />;
+    }
+
+    if (leadsError && !state.leads.length) {
+      return (
+        <EmptyState
+          icon="!"
+          title="Could not load leads"
+          description={leadsError}
+        >
+          <button type="button" className="btn btn-accent" onClick={handleRefresh}>
+            Try again
+          </button>
+        </EmptyState>
+      );
+    }
+
+    if (!leads.length) {
+      if (state.leads.length === 0) {
+        return (
+          <EmptyState
+            icon="◎"
+            title="Your pipeline is empty"
+            description="Import leads from job boards or add prospects manually to start tracking deals."
+          >
+            <button
+              type="button"
+              className="btn btn-accent"
+              onClick={handleScrape}
+              disabled={scraperRunning}
+            >
+              {scraperRunning ? 'Scraping…' : 'Fetch new leads'}
+            </button>
+            <button type="button" className="btn" onClick={openCreate}>
+              Add lead manually
+            </button>
+          </EmptyState>
+        );
+      }
+
+      return (
+        <EmptyState
+          icon="⌕"
+          title="No matches"
+          description="Try adjusting search or filters to find leads in your pipeline."
+        >
+          <button type="button" className="btn btn-accent" onClick={clearFilters}>
+            Clear filters
+          </button>
+        </EmptyState>
+      );
+    }
+
+    return (
+      <div className={`lead-card-list ${refreshing ? 'is-refreshing' : ''}`}>
+        {refreshing && (
+          <div className="lead-list-overlay" aria-hidden="true">
+            <Spinner size="sm" label="Refreshing…" />
           </div>
+        )}
+        {leads.map((l) => (
+          <LeadCard
+            key={l.id}
+            lead={l}
+            onView={() => openView(l)}
+            onEdit={() => openEdit(l)}
+            onAdvance={() => handleAdvance(l.id)}
+            onDelete={() => setDeleteTarget(l)}
+          />
+        ))}
+      </div>
+    );
+  };
+
+  return (
+    <div className="leads-page">
+      <header className="leads-page-header">
+        <div className="leads-page-heading">
+          <h1 className="page-title">Lead Pipeline</h1>
+          <p className="page-sub">
+            Manage scraped and manual leads · synced to PostgreSQL
+          </p>
         </div>
-        <div className="topbar-actions">
+        <div className="leads-page-actions topbar-actions">
           <button
             type="button"
             className="btn"
-            onClick={refreshLeads}
-            disabled={leadsLoading}
+            onClick={handleRefresh}
+            disabled={listBusy}
           >
-            ↻ Refresh
+            {refreshing ? (
+              <>
+                <span className="btn-spinner" aria-hidden="true" />
+                Refreshing
+              </>
+            ) : (
+              '↻ Refresh'
+            )}
           </button>
           <button
             type="button"
             className="btn btn-ai"
             onClick={handleScrape}
-            disabled={scraperRunning}
+            disabled={scraperRunning || leadsLoading}
           >
-            {scraperRunning ? '⏳ Scraping…' : '🔍 Fetch New Leads'}
-          </button>
-          <button type="button" className="btn btn-ai" onClick={aiScoreLeads}>
-            🧠 AI Score All Leads
+            {scraperRunning ? (
+              <>
+                <span className="btn-spinner" aria-hidden="true" />
+                Scraping…
+              </>
+            ) : (
+              '🔍 Fetch leads'
+            )}
           </button>
           <button
             type="button"
-            className="btn btn-accent"
-            onClick={() => setShowForm((v) => !v)}
+            className="btn btn-ai"
+            onClick={aiScoreLeads}
+            disabled={leadsLoading || !state.leads.length}
           >
-            + Add Lead
+            🧠 AI score
+          </button>
+          <button type="button" className="btn btn-accent" onClick={openCreate}>
+            + Add lead
           </button>
         </div>
-      </div>
-      <div className="content">
-        {leadsError && (
-          <div className="card" style={{ borderColor: 'var(--danger, #e55)' }}>
-            <div className="list-sub" style={{ color: 'var(--danger, #e55)' }}>
-              {leadsError} — start the API with:{' '}
-              <code>uvicorn src.api.app:app --reload --port 8000</code> from the
-              backend folder.
-            </div>
-          </div>
+      </header>
+
+      <div className="content leads-page-content">
+        {scraperRunning && (
+          <AlertBanner
+            type="info"
+            title="Scraper running"
+            message="New leads will appear automatically when the run finishes. This may take a few minutes."
+          />
         )}
 
-        {actionMsg && (
-          <div className="card">
-            <div className="list-sub">{actionMsg}</div>
-          </div>
+        {leadsError && state.leads.length > 0 && (
+          <AlertBanner
+            type="warning"
+            title="Connection issue"
+            message={`Showing cached leads. ${leadsError}`}
+            action={
+              <button type="button" className="btn btn-sm" onClick={handleRefresh}>
+                Retry
+              </button>
+            }
+          />
         )}
 
-        {showForm && (
-          <div className="card">
-            <div className="card-title">NEW LEAD</div>
-            <div className="form-row">
-              <div className="form-field-wide">
-                <span className="label">Name / Company</span>
-                <input
-                  className="input"
-                  placeholder="e.g. Dr. Ahmed Clinic"
-                  value={form.name}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, name: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="form-field-wide">
-                <span className="label">Role / ICP</span>
-                <input
-                  className="input"
-                  placeholder="e.g. Private clinic owner"
-                  value={form.role}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, role: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="form-field">
-                <span className="label">Stage</span>
-                <select
-                  className="input"
-                  value={form.stage}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, stage: e.target.value }))
-                  }
-                >
-                  {STAGES.map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-field">
-                <span className="label">Deal Value ($)</span>
-                <input
-                  className="input"
-                  type="number"
-                  placeholder="e.g. 3000"
-                  value={form.value}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, value: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="form-field-wide">
-                <span className="label">Notes</span>
-                <input
-                  className="input"
-                  placeholder="Quick note..."
-                  value={form.notes}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, notes: e.target.value }))
-                  }
-                />
-              </div>
-              <div className="form-field-end">
-                <button
-                  type="button"
-                  className="btn btn-accent"
-                  onClick={handleAdd}
-                  disabled={saving}
-                >
-                  {saving ? 'Saving…' : 'Add Lead'}
-                </button>
-              </div>
-            </div>
-          </div>
+        {toast && (
+          <AlertBanner
+            type={toast.type}
+            title={toast.title}
+            message={toast.message}
+            onDismiss={() => setToast(null)}
+            autoDismissMs={toast.type === 'error' ? 0 : 4500}
+          />
         )}
 
-        <div className="card">
-          <div className="flex-between" style={{ marginBottom: 14 }}>
-            <div className="card-title" style={{ margin: 0 }}>
-              ALL LEADS <span>{state.leads.length}</span>
+        <LeadsStatsBar
+          leads={state.leads}
+          filteredCount={leads.length}
+          loading={leadsLoading}
+        />
+
+        {panelMode === 'create' && (
+          <LeadForm
+            title="Create lead"
+            form={createForm}
+            onChange={setCreateForm}
+            onSubmit={handleCreate}
+            onCancel={closePanels}
+            submitLabel="Create lead"
+            saving={saving}
+          />
+        )}
+
+        {panelMode === 'edit' && (
+          <LeadForm
+            title="Edit lead"
+            form={editForm}
+            onChange={setEditForm}
+            onSubmit={handleUpdate}
+            onCancel={closePanels}
+            submitLabel="Save changes"
+            saving={saving}
+          />
+        )}
+
+        <section className="card leads-list-card">
+          <div className="leads-toolbar">
+            <div className="leads-search-wrap">
+              <span className="leads-search-icon" aria-hidden="true">
+                ⌕
+              </span>
+              <input
+                className="input leads-search"
+                placeholder="Search name, notes, platform…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search leads"
+                disabled={leadsLoading}
+              />
             </div>
             <select
-              className="input"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              style={{ width: 'auto', fontSize: 12 }}
+              className="input leads-filter"
+              value={stageFilter}
+              onChange={(e) => setStageFilter(e.target.value)}
+              aria-label="Filter by stage"
+              disabled={leadsLoading}
             >
               <option value="All">All stages</option>
-              {STAGES.map((s) => (
-                <option key={s}>{s}</option>
+              {LEAD_STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
               ))}
             </select>
+            <select
+              className="input leads-filter"
+              value={platformFilter}
+              onChange={(e) => setPlatformFilter(e.target.value)}
+              aria-label="Filter by platform"
+              disabled={leadsLoading}
+            >
+              {platforms.map((p) => (
+                <option key={p} value={p}>
+                  {p === 'All' ? 'All platforms' : p}
+                </option>
+              ))}
+            </select>
+            <select
+              className="input leads-filter"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              aria-label="Sort leads"
+              disabled={leadsLoading}
+            >
+              {SORT_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                className="btn btn-sm leads-clear-filters"
+                onClick={clearFilters}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
-          {leadsLoading ? (
-            <div className="empty">Loading leads from database…</div>
-          ) : leads.length ? (
-            leads.map((l) => (
-              <div key={l.id} className="list-row">
-                <div className="list-main">
-                  <div className="list-title">
-                    {l.url ? (
-                      <a
-                        href={l.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-accent"
-                      >
-                        {l.name}
-                      </a>
-                    ) : (
-                      l.name
-                    )}
-                  </div>
-                  <div className="list-sub">
-                    {l.role}
-                    {l.platform ? ` · ${l.platform}` : ''}
-                    {l.ai_score ? ` · AI ${l.ai_score}` : ''}
-                    {l.notes ? ` · ${l.notes.slice(0, 80)}` : ''}
-                  </div>
-                </div>
-                <Badge variant={getStageBadgeClass(l.stage).replace('badge-', '')}>
-                  {l.stage}
-                </Badge>
-                <span
-                  className="text-accent mono text-sm"
-                  style={{ minWidth: 50, textAlign: 'right' }}
-                >
-                  {formatValue(l.value)}
-                </span>
-                <div className="list-actions">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => handleAdvance(l.id)}
-                    title="Advance stage"
-                  >
-                    →
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-danger"
-                    onClick={() => handleRemove(l.id)}
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="empty">
-              No leads yet — click &quot;Fetch New Leads&quot; or add one manually
-            </div>
-          )}
-        </div>
+
+          <div className="leads-list-header">
+            <h2 className="card-title leads-list-title">
+              Pipeline
+              <span className="leads-count-badge">
+                {listBusy ? '…' : leads.length}
+              </span>
+            </h2>
+          </div>
+
+          {renderListContent()}
+        </section>
 
         <AiResponseBox
           label="🧠 AI LEAD SCORING"
@@ -343,6 +501,29 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
           active={ai.active}
         />
       </div>
-    </>
+
+      {panelMode === 'view' && viewLead && (
+        <LeadDetailModal
+          lead={viewLead}
+          onClose={closePanels}
+          onEdit={(lead) => openEdit(lead)}
+          onDelete={(lead) => setDeleteTarget(lead)}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        title="Delete lead?"
+        message={
+          deleteTarget
+            ? `"${deleteTarget.name}" will be removed from the database. This cannot be undone.`
+            : ''
+        }
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
+        onCancel={() => setDeleteTarget(null)}
+      />
+    </div>
   );
 }

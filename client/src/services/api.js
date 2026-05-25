@@ -32,6 +32,10 @@ export async function fetchLeads() {
   return data.leads ?? [];
 }
 
+export async function fetchLead(id) {
+  return request(`/leads/${id}`);
+}
+
 export async function createLead(lead) {
   return request('/leads', {
     method: 'POST',

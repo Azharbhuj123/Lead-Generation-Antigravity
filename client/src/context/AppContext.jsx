@@ -15,11 +15,13 @@ import {
 import {
   createLead,
   deleteLead,
+  fetchLead,
   fetchLeads,
   getScraperStatus,
   runScraper,
   updateLead,
 } from '../services/api';
+import { formToCreatePayload, formToUpdatePayload } from '../utils/leadForm';
 import { askClaude, askClaudeJson } from '../services/claude';
 
 const AppContext = createContext(null);
@@ -33,22 +35,19 @@ export function AppProvider({ children }) {
 
   const refreshLeads = useCallback(async () => {
     setLeadsError(null);
-    try {
-      const leads = await fetchLeads();
-      setState((s) => ({
-        ...s,
-        leads,
-        kpis: {
-          ...s.kpis,
-          'Leads generated': {
-            ...s.kpis['Leads generated'],
-            actual: leads.length,
-          },
+    const leads = await fetchLeads();
+    setState((s) => ({
+      ...s,
+      leads,
+      kpis: {
+        ...s.kpis,
+        'Leads generated': {
+          ...s.kpis['Leads generated'],
+          actual: leads.length,
         },
-      }));
-    } catch (e) {
-      setLeadsError(e.message || 'Failed to load leads from API');
-    }
+      },
+    }));
+    return leads;
   }, []);
 
   useEffect(() => {
@@ -118,29 +117,42 @@ export function AppProvider({ children }) {
     return { replies, pipeVal, replyRate };
   }, [state.leads, state.outreach]);
 
-  const addLead = async (lead) => {
-    const created = await createLead({
-      name: lead.name,
-      role: lead.role || '',
-      stage: lead.stage || 'New',
-      value: Number(lead.value) || 0,
-      notes: lead.notes || '',
-      platform: 'Manual',
-      title: lead.name,
-    });
-    setState((s) => ({
-      ...s,
-      leads: [created, ...s.leads],
-      kpis: {
-        ...s.kpis,
-        'Leads generated': {
-          ...s.kpis['Leads generated'],
-          actual: s.leads.length + 1,
+  const addLead = async (form) => {
+    const created = await createLead(formToCreatePayload(form));
+    setState((s) => {
+      const leads = [created, ...s.leads];
+      return {
+        ...s,
+        leads,
+        kpis: {
+          ...s.kpis,
+          'Leads generated': {
+            ...s.kpis['Leads generated'],
+            actual: leads.length,
+          },
         },
-      },
-    }));
+      };
+    });
     return created;
   };
+
+  const editLead = async (id, form) => {
+    const updated = await updateLead(id, formToUpdatePayload(form));
+    setState((s) => ({
+      ...s,
+      leads: s.leads.map((l) => (l.id === id ? updated : l)),
+    }));
+    return updated;
+  };
+
+  const getLeadById = useCallback(
+    async (id) => {
+      const cached = state.leads.find((l) => l.id === id);
+      if (cached) return cached;
+      return fetchLead(id);
+    },
+    [state.leads]
+  );
 
   const advanceLead = async (id) => {
     const current = state.leads.find((l) => l.id === id);
@@ -153,6 +165,7 @@ export function AppProvider({ children }) {
       ...s,
       leads: s.leads.map((l) => (l.id === id ? updated : l)),
     }));
+    return updated;
   };
 
   const removeLead = async (id) => {
@@ -296,6 +309,8 @@ export function AppProvider({ children }) {
     refreshLeads,
     triggerScraper,
     addLead,
+    editLead,
+    getLeadById,
     advanceLead,
     removeLead,
     addOutreach,
