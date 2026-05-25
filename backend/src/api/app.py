@@ -24,9 +24,12 @@ _scrape_state: dict[str, Any] = {
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    db = Database()
-    db.create_tables()
-    db.close()
+    try:
+        db = Database()
+        db.close()
+    except RuntimeError as e:
+        print(f"\n[startup] Database configuration error:\n{e}\n")
+        raise
     yield
 
 

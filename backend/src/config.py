@@ -56,11 +56,47 @@ OUTPUT_CSV = "exports/AI_Leads_{date}.csv"
 OUTPUT_XLSX = "exports/AI_Leads_{date}.xlsx"
 
 # Neon / PostgreSQL
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
+
+def validate_database_url(url: str | None = None) -> str:
+    """Reject missing or .env.example placeholder DATABASE_URL before connecting."""
+    value = (url if url is not None else DATABASE_URL).strip()
+    if not value:
+        raise RuntimeError(
+            "DATABASE_URL is not set in backend/.env.\n"
+            "1. Open https://console.neon.tech → your project → Connect\n"
+            "2. Copy the PostgreSQL connection string (URI)\n"
+            "3. Add to backend/.env:\n"
+            "   DATABASE_URL=postgresql://user:pass@ep-xxx.region.aws.neon.tech/neondb?sslmode=require"
+        )
+
+    lower = value.lower()
+    placeholder_markers = (
+        "@host/",
+        "@host:",
+        "user:password@host",
+        "password@localhost",
+        "://user:password@",
+    )
+    if any(marker in lower for marker in placeholder_markers):
+        raise RuntimeError(
+            "DATABASE_URL is still the template placeholder (host name 'host' is not real).\n"
+            "Replace it with your Neon connection string from:\n"
+            "  https://console.neon.tech → Project → Connect → PostgreSQL\n"
+            "Do not copy the line from .env.example — use your project's actual URI."
+        )
+
+    if not lower.startswith(("postgresql://", "postgres://")):
+        raise RuntimeError(
+            "DATABASE_URL must start with postgresql:// or postgres://"
+        )
+
+    return value
 
 # API server
 API_HOST = os.getenv("API_HOST", "0.0.0.0")
-API_PORT = int(os.getenv("API_PORT", "8000"))
+API_PORT = int(os.getenv("API_PORT", "8001"))
 CORS_ORIGINS = [
     origin.strip()
     for origin in os.getenv(

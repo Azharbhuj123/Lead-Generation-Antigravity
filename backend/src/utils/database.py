@@ -3,15 +3,8 @@ from datetime import datetime, timezone
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
-from src.config import DATABASE_URL
+from src.config import validate_database_url
 from src.utils.workspace_db import WorkspaceMixin
-
-
-def _require_database_url():
-    if not DATABASE_URL:
-        raise RuntimeError(
-            "DATABASE_URL is not set. Add your Neon connection string to backend/.env"
-        )
 
 
 def _row_to_api(row):
@@ -45,8 +38,18 @@ def _row_to_api(row):
 
 class Database(WorkspaceMixin):
     def __init__(self):
-        _require_database_url()
-        self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
+        dsn = validate_database_url()
+        try:
+            self.conn = psycopg2.connect(dsn, cursor_factory=RealDictCursor)
+        except psycopg2.OperationalError as e:
+            hint = str(e).strip()
+            if "host" in hint.lower() and "translate" in hint.lower():
+                raise RuntimeError(
+                    "Could not connect to PostgreSQL — DATABASE_URL looks invalid.\n"
+                    "Use your real Neon URI from https://console.neon.tech (Connect tab),\n"
+                    "not the @host placeholder from .env.example."
+                ) from e
+            raise RuntimeError(f"PostgreSQL connection failed: {hint}") from e
         self.create_tables()
         self.create_workspace_tables()
         self.seed_workspace_if_empty()
