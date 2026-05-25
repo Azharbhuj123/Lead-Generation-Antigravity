@@ -1,16 +1,32 @@
-# React + Vite
+# HealthTech Growth OS (React)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React port of `frontend/healthtech-growth-os (1).html` — a health tech growth command center with lead pipeline, outreach, content AI, offers, and KPI tracking.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+cd client
+npm install
+cp .env.example .env
+# Add your Anthropic API key to .env
+npm run dev
+```
 
-## React Compiler
+Open http://localhost:5173
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## AI features
 
-## Expanding the ESLint configuration
+All AI actions (daily brief, lead scoring, outreach writer, content, offers, weekly analysis) call the Anthropic API. Set:
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```
+VITE_ANTHROPIC_API_KEY=your_key_here
+```
+
+in `client/.env`.
+
+## Project structure
+
+- `src/App.css` — design system from the original HTML
+- `src/context/AppContext.jsx` — shared app state
+- `src/components/panels/` — Dashboard, Leads, Outreach, Content, Offers, Tracker
+- `src/services/claude.js` — Anthropic API client
