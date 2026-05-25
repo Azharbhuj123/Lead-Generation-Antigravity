@@ -17,7 +17,22 @@
     <meta name="author" content="HealthTech Growth OS" />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#0a0c0f" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (function () {
+        var k = 'growth-os-theme';
+        var t = localStorage.getItem(k);
+        var theme =
+          t === 'light' || t === 'dark'
+            ? t
+            : window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark';
+        document.documentElement.setAttribute('data-theme', theme);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#f4f6f9' : '#0a0c0f');
+      })();
+    </script>
     <meta name="application-name" content="Growth OS" />
     <meta name="format-detection" content="telephone=no" />
 

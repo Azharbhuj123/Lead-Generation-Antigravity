@@ -1,4 +1,5 @@
 import Icon from './ui/Icon';
+import ThemeToggle from './ui/ThemeToggle';
 import { NAV_ITEMS } from '../data/constants';
 
 export default function Sidebar({
@@ -66,6 +67,7 @@ export default function Sidebar({
       </nav>
 
       <div className="sidebar-footer">
+        <ThemeToggle className="sidebar-theme-toggle" />
         <div className="sidebar-status-card">
           <div className="ai-status">
             <span className="ai-dot" aria-hidden="true" />
