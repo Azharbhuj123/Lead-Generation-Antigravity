@@ -3965,6 +3965,123 @@ textarea.input {
   pointer-events: none;
 }
 
+/* Custom textarea */
+.custom-textarea {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.custom-textarea .label {
+  margin: 0;
+}
+
+.custom-textarea-shell {
+  position: relative;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg3);
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.custom-textarea-shell:hover {
+  border-color: var(--border2);
+  background: var(--surface-faint);
+}
+
+.custom-textarea.is-focused .custom-textarea-shell {
+  border-color: var(--input-focus, rgba(0, 229, 160, 0.45));
+  box-shadow: 0 0 0 1px var(--accent-soft-border, rgba(0, 229, 160, 0.12));
+  background: var(--bg3);
+}
+
+.custom-textarea.is-disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.custom-textarea-field {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 12px;
+  margin: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  font-size: 13px;
+  font-family: var(--sans);
+  line-height: 1.5;
+  color: var(--text);
+  resize: vertical;
+  outline: none;
+}
+
+.custom-textarea-field::placeholder {
+  color: var(--text3);
+}
+
+.custom-textarea-field:disabled {
+  cursor: not-allowed;
+}
+
+.custom-textarea-sm .custom-textarea-field {
+  min-height: 64px;
+  padding: 8px 11px;
+  font-size: 12px;
+}
+
+.custom-textarea-resize-none .custom-textarea-field {
+  resize: none;
+}
+
+.custom-textarea-resize-auto .custom-textarea-field {
+  resize: both;
+}
+
+.custom-textarea-field::-webkit-scrollbar {
+  width: 8px;
+}
+
+.custom-textarea-field::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-textarea-field::-webkit-scrollbar-thumb {
+  background: var(--border2);
+  border-radius: 4px;
+}
+
+.custom-textarea-field::-webkit-scrollbar-thumb:hover {
+  background: var(--text3);
+}
+
+.custom-textarea-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 16px;
+}
+
+.custom-textarea-hint {
+  font-size: 11px;
+  color: var(--text3);
+  line-height: 1.4;
+}
+
+.custom-textarea-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--text3);
+}
+
+.custom-textarea-count.is-near-limit {
+  color: var(--amber);
+}
+
 /* Skeleton */
 .lead-skeleton-list {
   display: flex;

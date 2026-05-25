@@ -4,6 +4,7 @@ import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
+import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
@@ -342,18 +343,14 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
                   }
                 />
               </label>
-              <label className="outreach-field">
-                <span className="label">Their role / pain point</span>
-                <textarea
-                  className="input"
-                  rows={3}
-                  placeholder="What problem are they facing? Why reach out now?"
-                  value={writer.pain}
-                  onChange={(e) =>
-                    setWriter((w) => ({ ...w, pain: e.target.value }))
-                  }
-                />
-              </label>
+              <CustomTextarea
+                className="outreach-field"
+                label="Their role / pain point"
+                rows={3}
+                placeholder="What problem are they facing? Why reach out now?"
+                value={writer.pain}
+                onChange={(pain) => setWriter((w) => ({ ...w, pain }))}
+              />
               <CustomSelect
                 label="Channel"
                 value={writer.channel}

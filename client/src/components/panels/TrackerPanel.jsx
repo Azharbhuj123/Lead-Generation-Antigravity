@@ -3,6 +3,7 @@ import AiResponseBox from '../AiResponseBox';
 import SprintWeekList from '../SprintWeekList';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
+import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import PageHeader from '../ui/PageHeader';
@@ -428,16 +429,14 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
               />
             )}
 
-            <label className="tracker-field tracker-note-input">
-              <span className="label">This week's reflection</span>
-              <textarea
-                className="input"
-                rows={4}
-                placeholder="What worked? What didn't? What's the #1 move for next week?"
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-              />
-            </label>
+            <CustomTextarea
+              className="tracker-field tracker-note-input"
+              label="This week's reflection"
+              rows={4}
+              placeholder="What worked? What didn't? What's the #1 move for next week?"
+              value={noteInput}
+              onChange={setNoteInput}
+            />
             <div className="tracker-reflect-actions">
               <button
                 type="button"

@@ -4,6 +4,7 @@ import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
+import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
@@ -355,30 +356,22 @@ Be direct. No generic advice.`;
                   options={OFFER_TYPE_OPTIONS}
                 />
               </div>
-              <label className="offers-field">
-                <span className="label">Who it&apos;s for (ICP)</span>
-                <textarea
-                  className="input"
-                  rows={2}
-                  placeholder="Private clinic owners with 5–20 staff…"
-                  value={form.who}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, who: e.target.value }))
-                  }
-                />
-              </label>
-              <label className="offers-field">
-                <span className="label">Key outcome / promise</span>
-                <textarea
-                  className="input"
-                  rows={3}
-                  placeholder="Book 30 more patients per month using our digital intake system…"
-                  value={form.outcome}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, outcome: e.target.value }))
-                  }
-                />
-              </label>
+              <CustomTextarea
+                className="offers-field"
+                label="Who it's for (ICP)"
+                rows={2}
+                placeholder="Private clinic owners with 5–20 staff…"
+                value={form.who}
+                onChange={(who) => setForm((f) => ({ ...f, who }))}
+              />
+              <CustomTextarea
+                className="offers-field"
+                label="Key outcome / promise"
+                rows={3}
+                placeholder="Book 30 more patients per month using our digital intake system…"
+                value={form.outcome}
+                onChange={(outcome) => setForm((f) => ({ ...f, outcome }))}
+              />
               <button
                 type="button"
                 className="btn btn-accent offers-add-btn"

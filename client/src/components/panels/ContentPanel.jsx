@@ -4,6 +4,7 @@ import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
+import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
@@ -399,16 +400,14 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
             hint="Full drafts ready to publish — pick format and tone"
           />
           <div className="content-form-stack">
-            <label className="content-field">
-              <span className="label">Topic / angle / keyword</span>
-              <textarea
-                className="input"
-                rows={3}
-                placeholder="e.g. Why clinics lose patients after the first visit, telehealth adoption in Pakistan…"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-              />
-            </label>
+            <CustomTextarea
+              className="content-field"
+              label="Topic / angle / keyword"
+              rows={3}
+              placeholder="e.g. Why clinics lose patients after the first visit, telehealth adoption in Pakistan…"
+              value={topic}
+              onChange={setTopic}
+            />
             <div className="content-form-row-2">
               <CustomSelect
                 label="Format"
@@ -545,16 +544,14 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
               hint="Save hooks you want to write later"
             />
             <div className="content-form-stack">
-              <label className="content-field">
-                <span className="label">Idea or hook</span>
-                <textarea
-                  className="input"
-                  rows={3}
-                  placeholder="A punchy hook, story angle, or post idea…"
-                  value={customIdea}
-                  onChange={(e) => setCustomIdea(e.target.value)}
-                />
-              </label>
+              <CustomTextarea
+                className="content-field"
+                label="Idea or hook"
+                rows={3}
+                placeholder="A punchy hook, story angle, or post idea…"
+                value={customIdea}
+                onChange={setCustomIdea}
+              />
               <CustomSelect
                 label="Format"
                 value={customFormat}

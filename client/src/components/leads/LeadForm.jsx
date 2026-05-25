@@ -1,4 +1,5 @@
 import CustomSelect from '../ui/CustomSelect';
+import CustomTextarea from '../ui/CustomTextarea';
 import Spinner from '../ui/Spinner';
 import { LEAD_STAGES } from '../../utils/leadForm';
 
@@ -178,24 +179,22 @@ export default function LeadForm({
         <FormSection title="Notes">
           <div className="form-row">
             <div className="form-field-wide" style={{ flex: '1 1 100%' }}>
-              <span className="label">Quick notes</span>
-              <textarea
-                className="input"
+              <CustomTextarea
+                label="Quick notes"
                 rows={2}
                 value={form.notes}
-                onChange={set('notes')}
+                onChange={(v) => onChange((f) => ({ ...f, notes: v }))}
                 placeholder="Follow-up context, objections…"
               />
             </div>
           </div>
           <div className="form-row">
             <div className="form-field-wide" style={{ flex: '1 1 100%' }}>
-              <span className="label">Full description</span>
-              <textarea
-                className="input"
+              <CustomTextarea
+                label="Full description"
                 rows={3}
                 value={form.description}
-                onChange={set('description')}
+                onChange={(v) => onChange((f) => ({ ...f, description: v }))}
                 placeholder="Job posting or lead description…"
               />
             </div>
