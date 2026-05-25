@@ -47,6 +47,7 @@ export default function LeadsPanel() {
     editLead,
     advanceLead,
     removeLead,
+    removeLeads,
     restoreLead,
     runAi,
     leadsLoading,
@@ -306,13 +307,10 @@ export default function LeadsPanel() {
   };
 
   const handleRejectMany = async (ids) => {
-    for (const id of ids) {
-      await removeLead(id);
-    }
+    await removeLeads(ids);
     setScrapePendingPreview((prev) =>
       prev.filter((l) => !ids.includes(l.id))
     );
-    await refreshLeads();
   };
 
   const openScrapeModal = async () => {

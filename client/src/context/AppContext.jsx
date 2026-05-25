@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { INITIAL_STATE, PIPELINE_STAGES, STAGE_ORDER } from '../data/constants';
@@ -89,6 +90,9 @@ export function AppProvider({ children }) {
   const [aiModel, setAiModel] = useState('');
   const [aiReady, setAiReady] = useState(false);
   const [aiModal, setAiModal] = useState(INITIAL_AI_MODAL);
+  const refreshInFlightRef = useRef(null);
+  const scrapeRefreshedRef = useRef(false);
+  const scrapePollInFlightRef = useRef(false);
 
   const refreshSettings = useCallback(async ({ initial = false } = {}) => {
     setSettingsError(null);
@@ -123,14 +127,25 @@ export function AppProvider({ children }) {
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+
     setWorkspaceError(null);
-    const [workspace, dash] = await Promise.all([
-      fetchWorkspace(),
-      fetchDashboard(),
-    ]);
-    setState((s) => ({ ...s, ...workspaceToState(workspace) }));
-    setDashboard(dash);
-    return { workspace, dashboard: dash };
+    const promise = (async () => {
+      const [workspace, dash] = await Promise.all([
+        fetchWorkspace(),
+        fetchDashboard(),
+      ]);
+      setState((s) => ({ ...s, ...workspaceToState(workspace) }));
+      setDashboard(dash);
+      return { workspace, dashboard: dash };
+    })().finally(() => {
+      refreshInFlightRef.current = null;
+    });
+
+    refreshInFlightRef.current = promise;
+    return promise;
   }, []);
 
   useEffect(() => {
@@ -166,24 +181,41 @@ export function AppProvider({ children }) {
   }, [refreshWorkspace, refreshSettings]);
 
   useEffect(() => {
-    if (!scraperRunning) return undefined;
+    if (!scraperRunning) {
+      scrapeRefreshedRef.current = false;
+      scrapePollInFlightRef.current = false;
+      return undefined;
+    }
+
+    let cancelled = false;
 
     const poll = async () => {
+      if (cancelled || scrapePollInFlightRef.current) return;
+      scrapePollInFlightRef.current = true;
       try {
         const status = await getScraperStatus();
+        if (cancelled) return;
         setScrapeStatus(status);
         if (!status.running) {
           setScraperRunning(false);
-          await refreshWorkspace();
+          if (!scrapeRefreshedRef.current) {
+            scrapeRefreshedRef.current = true;
+            await refreshWorkspace();
+          }
         }
       } catch {
-        setScraperRunning(false);
+        if (!cancelled) setScraperRunning(false);
+      } finally {
+        scrapePollInFlightRef.current = false;
       }
     };
 
     poll();
     const interval = setInterval(poll, 3000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, [scraperRunning, refreshWorkspace]);
 
   const stats = useMemo(() => {
@@ -240,6 +272,13 @@ export function AppProvider({ children }) {
 
   const removeLead = async (id) => {
     await deleteLead(id);
+    await refreshWorkspace();
+  };
+
+  const removeLeads = async (ids) => {
+    const unique = [...new Set(ids)].filter(Boolean);
+    if (!unique.length) return;
+    await Promise.all(unique.map((id) => deleteLead(id)));
     await refreshWorkspace();
   };
 
@@ -484,6 +523,7 @@ export function AppProvider({ children }) {
     getLeadById,
     advanceLead,
     removeLead,
+    removeLeads,
     restoreLead,
     addOutreach,
     removeOutreach,
