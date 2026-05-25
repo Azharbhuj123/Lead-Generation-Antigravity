@@ -54,7 +54,20 @@ PLATFORMS = [
 # Output Files
 OUTPUT_CSV = "exports/AI_Leads_{date}.csv"
 OUTPUT_XLSX = "exports/AI_Leads_{date}.xlsx"
-DATABASE_PATH = "data/leads.db"
+
+# Neon / PostgreSQL
+DATABASE_URL = os.getenv("DATABASE_URL")
+
+# API server
+API_HOST = os.getenv("API_HOST", "0.0.0.0")
+API_PORT = int(os.getenv("API_PORT", "8000"))
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",")
+    if origin.strip()
+]
 
 # Google Sheets Configuration
 # Ensure you have service_account.json in the root directory

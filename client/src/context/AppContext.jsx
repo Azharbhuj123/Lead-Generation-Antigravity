@@ -1,10 +1,25 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import {
   BUILD_PLAN,
   INITIAL_STATE,
   PIPELINE_STAGES,
   STAGE_ORDER,
 } from '../data/constants';
+import {
+  createLead,
+  deleteLead,
+  fetchLeads,
+  getScraperStatus,
+  runScraper,
+  updateLead,
+} from '../services/api';
 import { askClaude, askClaudeJson } from '../services/claude';
 
 const AppContext = createContext(null);
@@ -12,6 +27,81 @@ const AppContext = createContext(null);
 export function AppProvider({ children }) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [state, setState] = useState(INITIAL_STATE);
+  const [leadsLoading, setLeadsLoading] = useState(true);
+  const [leadsError, setLeadsError] = useState(null);
+  const [scraperRunning, setScraperRunning] = useState(false);
+
+  const refreshLeads = useCallback(async () => {
+    setLeadsError(null);
+    try {
+      const leads = await fetchLeads();
+      setState((s) => ({
+        ...s,
+        leads,
+        kpis: {
+          ...s.kpis,
+          'Leads generated': {
+            ...s.kpis['Leads generated'],
+            actual: leads.length,
+          },
+        },
+      }));
+    } catch (e) {
+      setLeadsError(e.message || 'Failed to load leads from API');
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    (async () => {
+      setLeadsLoading(true);
+      try {
+        const leads = await fetchLeads();
+        if (!cancelled) {
+          setState((s) => ({
+            ...s,
+            leads,
+            kpis: {
+              ...s.kpis,
+              'Leads generated': {
+                ...s.kpis['Leads generated'],
+                actual: leads.length,
+              },
+            },
+          }));
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setLeadsError(e.message || 'Failed to load leads. Is the API running?');
+        }
+      } finally {
+        if (!cancelled) setLeadsLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!scraperRunning) return undefined;
+
+    const interval = setInterval(async () => {
+      try {
+        const status = await getScraperStatus();
+        if (!status.running) {
+          setScraperRunning(false);
+          await refreshLeads();
+        }
+      } catch {
+        setScraperRunning(false);
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [scraperRunning, refreshLeads]);
 
   const stats = useMemo(() => {
     const { leads, outreach } = state;
@@ -28,30 +118,65 @@ export function AppProvider({ children }) {
     return { replies, pipeVal, replyRate };
   }, [state.leads, state.outreach]);
 
-  const addLead = (lead) => {
+  const addLead = async (lead) => {
+    const created = await createLead({
+      name: lead.name,
+      role: lead.role || '',
+      stage: lead.stage || 'New',
+      value: Number(lead.value) || 0,
+      notes: lead.notes || '',
+      platform: 'Manual',
+      title: lead.name,
+    });
     setState((s) => ({
       ...s,
-      leads: [...s.leads, { ...lead, id: s.nextId, added: Date.now() }],
-      nextId: s.nextId + 1,
+      leads: [created, ...s.leads],
+      kpis: {
+        ...s.kpis,
+        'Leads generated': {
+          ...s.kpis['Leads generated'],
+          actual: s.leads.length + 1,
+        },
+      },
+    }));
+    return created;
+  };
+
+  const advanceLead = async (id) => {
+    const current = state.leads.find((l) => l.id === id);
+    if (!current) return;
+    const i = STAGE_ORDER.indexOf(current.stage);
+    if (i < 0 || i >= STAGE_ORDER.length - 1) return;
+    const stage = STAGE_ORDER[i + 1];
+    const updated = await updateLead(id, { stage });
+    setState((s) => ({
+      ...s,
+      leads: s.leads.map((l) => (l.id === id ? updated : l)),
     }));
   };
 
-  const advanceLead = (id) => {
-    setState((s) => ({
-      ...s,
-      leads: s.leads.map((l) => {
-        if (l.id !== id) return l;
-        const i = STAGE_ORDER.indexOf(l.stage);
-        if (i < STAGE_ORDER.length - 1) {
-          return { ...l, stage: STAGE_ORDER[i + 1] };
-        }
-        return l;
-      }),
-    }));
+  const removeLead = async (id) => {
+    await deleteLead(id);
+    setState((s) => {
+      const leads = s.leads.filter((l) => l.id !== id);
+      return {
+        ...s,
+        leads,
+        kpis: {
+          ...s.kpis,
+          'Leads generated': {
+            ...s.kpis['Leads generated'],
+            actual: leads.length,
+          },
+        },
+      };
+    });
   };
 
-  const removeLead = (id) => {
-    setState((s) => ({ ...s, leads: s.leads.filter((l) => l.id !== id) }));
+  const triggerScraper = async () => {
+    const result = await runScraper();
+    setScraperRunning(result.running);
+    return result;
   };
 
   const addOutreach = (entry) => {
@@ -165,6 +290,11 @@ export function AppProvider({ children }) {
     todayActions,
     hotLeadCount,
     buildPlan: BUILD_PLAN,
+    leadsLoading,
+    leadsError,
+    scraperRunning,
+    refreshLeads,
+    triggerScraper,
     addLead,
     advanceLead,
     removeLead,

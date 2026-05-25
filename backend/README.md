@@ -9,7 +9,7 @@ On a recurring schedule (every 60 minutes), the app:
 1. Opens headless browsers and searches configured keywords on each enabled platform
 2. Parses job listings into structured lead records
 3. Filters low-value gigs and scores each lead with rule-based logic
-4. Skips duplicates using a local SQLite database
+4. Skips duplicates using PostgreSQL (Neon)
 5. Sends alerts for high-value leads (Telegram, Slack, email)
 6. Appends new leads to Google Sheets and writes daily CSV/Excel exports
 
@@ -123,6 +123,9 @@ Lead Generation Antigravity/
 
 | Variable | Required | Description |
 |----------|----------|-------------|
+| `DATABASE_URL` | **Yes** | Neon PostgreSQL connection string (`?sslmode=require`) |
+| `API_PORT` | Optional | API port (default `8000`) |
+| `CORS_ORIGINS` | Optional | Comma-separated React dev URLs |
 | `GOOGLE_SHEET_ID` | For Sheets | Spreadsheet ID from the Google Sheets URL |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Chat ID to receive messages |
@@ -135,7 +138,29 @@ If Sheets or notification variables are missing, those features are skipped with
 
 ## Running the app
 
-From the project root:
+### API server (required for React client)
+
+From the `backend` folder:
+
+```bash
+python -m uvicorn src.api.app:app --reload --host 0.0.0.0 --port 8000
+```
+
+Endpoints:
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/health` | Health check |
+| GET | `/api/leads` | List all leads from Neon |
+| POST | `/api/leads` | Create a manual lead |
+| PATCH | `/api/leads/{id}` | Update lead (stage, notes, etc.) |
+| DELETE | `/api/leads/{id}` | Delete lead |
+| POST | `/api/scrape/run` | Start scraper in background |
+| GET | `/api/scrape/status` | Scraper running state |
+
+### Scheduled scraper (optional)
+
+From the `backend` folder:
 
 ```bash
 python -m src.main
@@ -144,7 +169,18 @@ python -m src.main
 - Runs the full workflow **once immediately**
 - Then repeats **every 60 minutes** until you stop the process (Ctrl+C)
 
-Run from the repository root so paths `data/`, `exports/`, and `service_account.json` resolve correctly.
+### React client
+
+From the `client` folder:
+
+```bash
+npm install
+npm run dev
+```
+
+Vite proxies `/api` to `http://localhost:8000`. Leads load from Neon on startup.
+
+Run from the `backend` folder so paths `exports/` and `service_account.json` resolve correctly.
 
 ## Configuration (`src/config.py`)
 

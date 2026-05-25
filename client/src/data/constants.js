@@ -107,44 +107,7 @@ export const NAV_ITEMS = [
 ];
 
 export const INITIAL_STATE = {
-  leads: [
-    {
-      id: 1,
-      name: 'Dr. Khalid Clinic',
-      role: 'Private clinic owner',
-      stage: 'Interested',
-      value: 3000,
-      notes: 'Wants patient booking system',
-      added: Date.now() - 86400000 * 3,
-    },
-    {
-      id: 2,
-      name: 'TeleHealth PK',
-      role: 'Digital health startup',
-      stage: 'Demo',
-      value: 8000,
-      notes: 'Meeting Friday',
-      added: Date.now() - 86400000 * 2,
-    },
-    {
-      id: 3,
-      name: 'NutriCare App',
-      role: 'Wellness app co-founder',
-      stage: 'Contacted',
-      value: 2000,
-      notes: '',
-      added: Date.now() - 86400000,
-    },
-    {
-      id: 4,
-      name: 'MedSupply Co.',
-      role: 'Supply chain manager',
-      stage: 'New',
-      value: 5000,
-      notes: '',
-      added: Date.now(),
-    },
-  ],
+  leads: [],
   outreach: [
     {
       id: 1,
@@ -204,7 +167,7 @@ export const INITIAL_STATE = {
     },
   ],
   kpis: {
-    'Leads generated': { target: 40, actual: 4 },
+    'Leads generated': { target: 40, actual: 0 },
     'Outreach sent': { target: 100, actual: 3 },
     'Replies received': { target: 30, actual: 2 },
     'Demos booked': { target: 10, actual: 1 },
