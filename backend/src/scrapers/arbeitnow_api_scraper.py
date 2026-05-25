@@ -12,11 +12,11 @@ _API_URL = "https://www.arbeitnow.com/api/job-board-api"
 class ArbeitnowApiScraper(ApiJobScraper):
     platform_name = "Arbeitnow"
 
-    def _scrape_sync(self, keyword: str) -> list[dict[str, Any]]:
-        leads: list[dict[str, Any]] = []
-        print(f"[{self.platform_name}] API search for: {keyword}")
+    def _fetch_payload(self) -> Any:
+        return self._get_json(_API_URL)
 
-        payload = self._get_json(_API_URL)
+    def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
+        leads: list[dict[str, Any]] = []
         if not isinstance(payload, dict):
             return leads
 
@@ -49,5 +49,4 @@ class ArbeitnowApiScraper(ApiJobScraper):
             if lead:
                 leads.append(lead)
 
-        print(f"[{self.platform_name}] Matched {len(leads)} leads for '{keyword}'")
         return leads

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Icon from '../ui/Icon';
 import Spinner from '../ui/Spinner';
 import { formatValue } from '../../utils/helpers';
+import { toPlainTextPreview } from '../../utils/plainText';
 
 export default function ScrapeLeadsModal({
   open,
@@ -301,10 +302,10 @@ export default function ScrapeLeadsModal({
                         </p>
                         {(lead.description || lead.notes) && (
                           <p className="scrape-review-snippet">
-                            {(lead.description || lead.notes).slice(0, 160)}
-                            {(lead.description || lead.notes).length > 160
-                              ? '…'
-                              : ''}
+                            {toPlainTextPreview(
+                              lead.description || lead.notes,
+                              160
+                            )}
                           </p>
                         )}
                         {lead.url && (

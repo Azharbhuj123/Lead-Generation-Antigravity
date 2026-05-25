@@ -13,6 +13,7 @@ from playwright.async_api import async_playwright
 from playwright_stealth import Stealth
 
 from src.utils.lead_processor import LeadProcessor
+from src.utils.text_clean import html_to_plain_text
 
 _stealth = Stealth()
 _USER_AGENT = (
@@ -123,7 +124,7 @@ class BaseScraper:
             "platform": self.platform_name,
             "title": title,
             "company": (company or "").strip(),
-            "description": (description or "").strip(),
+            "description": html_to_plain_text(description, max_length=4000),
             "url": (url or "").strip(),
             "budget_value": budget_value or 0,
             "skills": (skills or "").strip(),

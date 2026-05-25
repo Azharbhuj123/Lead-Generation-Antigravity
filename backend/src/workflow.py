@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import traceback
@@ -7,11 +8,89 @@ import pandas as pd
 
 from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX, SCRAPE_UI_MAX_KEYWORDS
 from src.integrations.notifier import Notifier
+from src.scrapers.api_scraper_base import ApiJobScraper
 from src.scrapers.registry import get_scrapers, scrape_platforms_label
 from src.utils.async_runner import ensure_windows_proactor_policy
 from src.utils.database import Database
+from src.utils.text_clean import html_to_plain_text
 
 ensure_windows_proactor_policy()
+
+
+def _lead_to_db_payload(lead: dict) -> dict:
+    return {
+        "url": lead.get("url"),
+        "title": lead.get("title"),
+        "name": lead.get("company") or lead.get("title"),
+        "platform": lead.get("platform"),
+        "company": lead.get("company", ""),
+        "description": html_to_plain_text(lead.get("description", ""), max_length=4000),
+        "role": f"{lead.get('platform', '')} · {lead.get('company') or 'Lead'}",
+        "stage": "New",
+        "value": lead.get("budget_value") or 0,
+        "budget_value": lead.get("budget_value") or 0,
+        "country": lead.get("country") or "Remote",
+        "notes": html_to_plain_text(lead.get("description", ""), max_length=500),
+        "ai_score": lead.get("ai_score", 0),
+        "category": lead.get("category"),
+        "urgency": lead.get("urgency"),
+        "skills": lead.get("skills", ""),
+        "proposal_sent": "No",
+        "follow_up": "",
+        "review_status": "pending",
+    }
+
+
+def _process_scraped_leads(
+    leads: list[dict],
+    db: Database,
+    runtime: dict,
+    known_urls: set[str],
+    known_titles: set[str],
+) -> tuple[list[dict], list[dict], int]:
+    """Save new leads using in-memory duplicate sets (one DB load per run)."""
+    all_new: list[dict] = []
+    pending_saved: list[dict] = []
+    for lead in leads:
+        url = lead.get("url")
+        title = lead.get("title")
+        if Database.is_duplicate_in_sets(url, title, known_urls, known_titles):
+            continue
+        saved = db.add_lead(_lead_to_db_payload(lead))
+        all_new.append(lead)
+        pending_saved.append(saved)
+        if url:
+            known_urls.add(url)
+        if title:
+            known_titles.add(title)
+        Notifier.notify_high_value(lead, runtime)
+    return all_new, pending_saved, len(leads)
+
+
+async def _run_api_scrapers_parallel(
+    scrapers: list[ApiJobScraper],
+    search_terms: list[str],
+) -> tuple[list[dict], list[str]]:
+    """Run all JSON API platforms concurrently (one HTTP call each)."""
+
+    async def _one(scraper: ApiJobScraper) -> tuple[str, list[dict] | None, str | None]:
+        try:
+            leads = await scraper.scrape_keywords(search_terms)
+            return scraper.platform_name, leads, None
+        except Exception as e:
+            return scraper.platform_name, None, str(e)
+
+    results = await asyncio.gather(*[_one(s) for s in scrapers])
+    leads: list[dict] = []
+    errors: list[str] = []
+    for platform, batch, err in results:
+        if err:
+            errors.append(f"{platform}: {err}")
+            print(f"Error in scraper {platform}: {err}")
+            traceback.print_exc()
+        elif batch:
+            leads.extend(batch)
+    return leads, errors
 
 
 def check_scraper_dependencies():
@@ -74,42 +153,37 @@ async def run_workflow(
     errors = []
     listings_seen = 0
 
-    for scraper in scrapers:
+    known_urls, known_titles = db.get_active_duplicate_keys()
+
+    api_scrapers = [s for s in scrapers if isinstance(s, ApiJobScraper)]
+    browser_scrapers = [s for s in scrapers if s not in api_scrapers]
+
+    if api_scrapers:
+        api_leads, api_errors = await _run_api_scrapers_parallel(
+            api_scrapers, search_terms
+        )
+        errors.extend(api_errors)
+        new_batch, saved_batch, seen = _process_scraped_leads(
+            api_leads, db, runtime, known_urls, known_titles
+        )
+        listings_seen += seen
+        all_new_leads.extend(new_batch)
+        pending_saved.extend(saved_batch)
+
+    for scraper in browser_scrapers:
         uses_browser = getattr(scraper, "needs_browser", True)
         try:
             if uses_browser:
                 await scraper.init_browser(headless=True)
+            browser_leads: list[dict] = []
             for keyword in search_terms:
-                leads = await scraper.scrape(keyword)
-                listings_seen += len(leads)
-                for lead in leads:
-                    if not db.is_duplicate(lead.get("url"), lead.get("title")):
-                        saved = db.add_lead(
-                            {
-                                "url": lead.get("url"),
-                                "title": lead.get("title"),
-                                "name": lead.get("company") or lead.get("title"),
-                                "platform": lead.get("platform"),
-                                "company": lead.get("company", ""),
-                                "description": lead.get("description", ""),
-                                "role": f"{lead.get('platform', '')} · {lead.get('company') or 'Lead'}",
-                                "stage": "New",
-                                "value": lead.get("budget_value") or 0,
-                                "budget_value": lead.get("budget_value") or 0,
-                                "country": lead.get("country") or "Remote",
-                                "notes": (lead.get("description") or "")[:500],
-                                "ai_score": lead.get("ai_score", 0),
-                                "category": lead.get("category"),
-                                "urgency": lead.get("urgency"),
-                                "skills": lead.get("skills", ""),
-                                "proposal_sent": "No",
-                                "follow_up": "",
-                                "review_status": "pending",
-                            }
-                        )
-                        all_new_leads.append(lead)
-                        pending_saved.append(saved)
-                        Notifier.notify_high_value(lead, runtime)
+                browser_leads.extend(await scraper.scrape(keyword))
+            new_batch, saved_batch, seen = _process_scraped_leads(
+                browser_leads, db, runtime, known_urls, known_titles
+            )
+            listings_seen += seen
+            all_new_leads.extend(new_batch)
+            pending_saved.extend(saved_batch)
             if uses_browser:
                 await scraper.close()
         except NotImplementedError:

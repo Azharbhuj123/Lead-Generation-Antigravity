@@ -2,6 +2,7 @@ import Badge from '../Badge';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import { formatValue, getStageBadgeClass } from '../../utils/helpers';
+import { toPlainTextPreview } from '../../utils/plainText';
 
 function leadInitials(name) {
   if (!name) return '?';
@@ -139,8 +140,7 @@ export default function LeadCard({
         </p>
         {(lead.notes || lead.description) && (
           <p className="lead-card-snippet">
-            {(lead.notes || lead.description || '').slice(0, 100)}
-            {(lead.notes || lead.description || '').length > 100 ? '…' : ''}
+            {toPlainTextPreview(lead.notes || lead.description, 100)}
           </p>
         )}
       </button>

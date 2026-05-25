@@ -12,18 +12,11 @@ _API_URL = "https://jobicy.com/api/v2/remote-jobs"
 class JobicyApiScraper(ApiJobScraper):
     platform_name = "Jobicy"
 
-    def _scrape_sync(self, keyword: str) -> list[dict[str, Any]]:
+    def _fetch_payload(self) -> Any:
+        return self._get_json(_API_URL, params={"count": 50})
+
+    def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
         leads: list[dict[str, Any]] = []
-        print(f"[{self.platform_name}] API search for: {keyword}")
-
-        tag = keyword.strip().lower().replace(" ", "-")[:40] or None
-        params: dict[str, str | int] = {"count": 50}
-        if tag:
-            params["tag"] = tag
-
-        payload = self._get_json(_API_URL, params=params)
-        if payload is None and tag:
-            payload = self._get_json(_API_URL, params={"count": 50})
         if not isinstance(payload, dict):
             return leads
 
@@ -65,5 +58,4 @@ class JobicyApiScraper(ApiJobScraper):
             if lead:
                 leads.append(lead)
 
-        print(f"[{self.platform_name}] Matched {len(leads)} leads for '{keyword}'")
         return leads

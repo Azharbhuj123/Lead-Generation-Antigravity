@@ -2,6 +2,7 @@ import Badge from '../Badge';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import { formatTimestamp, formatValue, getStageBadgeClass } from '../../utils/helpers';
+import { toPlainText } from '../../utils/plainText';
 
 function DetailRow({ label, children }) {
   if (children == null || children === '' || children === '—') return null;
@@ -78,10 +79,10 @@ export default function LeadDetailModal({
             <DetailRow label="Title">{lead.title}</DetailRow>
             <DetailRow label="Company">{lead.company}</DetailRow>
             <DetailRow label="Skills">{lead.skills}</DetailRow>
-            <DetailRow label="Notes">{lead.notes}</DetailRow>
+            <DetailRow label="Notes">{toPlainText(lead.notes)}</DetailRow>
             <DetailRow label="Description">
               <span className="lead-detail-block">
-                {lead.description || '—'}
+                {toPlainText(lead.description) || '—'}
               </span>
             </DetailRow>
             {lead.url ? (

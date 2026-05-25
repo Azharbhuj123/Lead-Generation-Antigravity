@@ -8,8 +8,11 @@ import re
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 from src.utils.lead_processor import LeadProcessor
+from src.utils.text_clean import html_to_plain_text
 
 _DEFAULT_HEADERS = {
     "User-Agent": (
@@ -18,6 +21,30 @@ _DEFAULT_HEADERS = {
     ),
     "Accept": "application/json",
 }
+
+_SESSION: requests.Session | None = None
+
+
+def _shared_session() -> requests.Session:
+    """Reused HTTP session with connection pooling and light retries."""
+    global _SESSION
+    if _SESSION is not None:
+        return _SESSION
+    session = requests.Session()
+    session.headers.update(_DEFAULT_HEADERS)
+    retry = Retry(
+        total=2,
+        connect=2,
+        read=2,
+        backoff_factor=0.3,
+        status_forcelist=(429, 500, 502, 503, 504),
+        allowed_methods=("GET",),
+    )
+    adapter = HTTPAdapter(max_retries=retry, pool_connections=8, pool_maxsize=8)
+    session.mount("https://", adapter)
+    session.mount("http://", adapter)
+    _SESSION = session
+    return session
 
 
 def _parse_budget(text: str) -> float:
@@ -37,7 +64,7 @@ class ApiJobScraper:
 
     platform_name = "Job board"
     needs_browser = False
-    request_timeout = 45
+    request_timeout = 20
 
     def __init__(self):
         self.browser = None
@@ -51,14 +78,45 @@ class ApiJobScraper:
     async def scrape(self, keyword: str) -> list[dict[str, Any]]:
         return await asyncio.to_thread(self._scrape_sync, keyword)
 
+    async def scrape_keywords(self, keywords: list[str]) -> list[dict[str, Any]]:
+        """Fetch job data once, then match all keywords (much faster than N HTTP calls)."""
+        return await asyncio.to_thread(self._scrape_keywords_sync, keywords)
+
     def _scrape_sync(self, keyword: str) -> list[dict[str, Any]]:
+        payload = self._fetch_payload()
+        return self._leads_for_keyword(payload, keyword)
+
+    def _scrape_keywords_sync(self, keywords: list[str]) -> list[dict[str, Any]]:
+        terms = [k.strip() for k in keywords if k and k.strip()]
+        if not terms:
+            return []
+        print(f"[{self.platform_name}] API search ({len(terms)} keyword(s))")
+        payload = self._fetch_payload()
+        seen_urls: set[str] = set()
+        leads: list[dict[str, Any]] = []
+        for keyword in terms:
+            for lead in self._leads_for_keyword(payload, keyword):
+                url = (lead.get("url") or "").strip()
+                if url and url in seen_urls:
+                    continue
+                if url:
+                    seen_urls.add(url)
+                leads.append(lead)
+        print(f"[{self.platform_name}] Matched {len(leads)} leads total")
+        return leads
+
+    def _fetch_payload(self) -> Any:
+        """Download platform JSON once per scrape run."""
+        raise NotImplementedError
+
+    def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
+        """Filter cached payload for a single keyword."""
         raise NotImplementedError
 
     def _get_json(self, url: str, params: dict | None = None) -> Any | None:
         try:
-            res = requests.get(
+            res = _shared_session().get(
                 url,
-                headers=_DEFAULT_HEADERS,
                 params=params,
                 timeout=self.request_timeout,
             )
@@ -96,7 +154,7 @@ class ApiJobScraper:
             "platform": self.platform_name,
             "title": title,
             "company": (company or "").strip(),
-            "description": (description or "").strip(),
+            "description": html_to_plain_text(description, max_length=4000),
             "url": (url or "").strip(),
             "budget_value": budget_value or 0,
             "skills": (skills or "").strip(),

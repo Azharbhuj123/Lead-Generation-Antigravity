@@ -6,6 +6,7 @@ from psycopg2.extras import RealDictCursor
 from src.config import validate_database_url
 from src.utils.settings_db import SettingsMixin
 from src.utils.tenancy_db import bootstrap_tenancy_schema
+from src.utils.text_clean import html_to_plain_text
 from src.utils.workspace_db import WorkspaceMixin
 
 
@@ -24,13 +25,13 @@ def _row_to_api(row):
         "role": row.get("role") or row.get("platform") or "—",
         "stage": row.get("stage") or "New",
         "value": float(row.get("value") or 0),
-        "notes": row.get("notes") or "",
+        "notes": html_to_plain_text(row.get("notes"), max_length=2000),
         "added": added_ms,
         "url": row.get("url"),
         "platform": row.get("platform"),
         "title": row.get("title"),
         "company": row.get("company"),
-        "description": row.get("description"),
+        "description": html_to_plain_text(row.get("description"), max_length=4000),
         "ai_score": row.get("ai_score") or 0,
         "category": row.get("category"),
         "urgency": row.get("urgency"),
@@ -187,6 +188,26 @@ class Database(SettingsMixin, WorkspaceMixin):
             self.sync_kpi_leads_count()
         return len(removed)
 
+    def get_active_duplicate_keys(self) -> tuple[set[str], set[str]]:
+        """Load existing pending/approved URLs and titles once per scrape run."""
+        active = (REVIEW_PENDING, REVIEW_APPROVED)
+        urls: set[str] = set()
+        titles: set[str] = set()
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT url, title FROM leads
+                WHERE workspace_id = %s AND review_status = ANY(%s)
+                """,
+                (self.workspace_id, list(active)),
+            )
+            for row in cursor.fetchall():
+                if row[0]:
+                    urls.add(row[0])
+                if row[1]:
+                    titles.add(row[1])
+        return urls, titles
+
     def is_duplicate(self, url, title):
         active = (REVIEW_PENDING, REVIEW_APPROVED)
         with self.conn.cursor() as cursor:
@@ -210,6 +231,19 @@ class Database(SettingsMixin, WorkspaceMixin):
                 )
                 if cursor.fetchone():
                     return True
+        return False
+
+    @staticmethod
+    def is_duplicate_in_sets(
+        url: str | None,
+        title: str | None,
+        known_urls: set[str],
+        known_titles: set[str],
+    ) -> bool:
+        if url and url in known_urls:
+            return True
+        if title and title in known_titles:
+            return True
         return False
 
     def add_lead(self, lead_data):
