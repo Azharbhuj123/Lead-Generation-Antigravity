@@ -92,39 +92,81 @@ def ensure_tenancy_schema(conn) -> None:
             """
         )
 
-        cursor.execute(
-            """
-            DO $$
-            BEGIN
-              IF EXISTS (
-                SELECT 1 FROM pg_constraint
-                WHERE conname = 'kpi_metrics_pkey' AND contype = 'p'
-              ) AND NOT EXISTS (
-                SELECT 1 FROM information_schema.columns
-                WHERE table_name = 'kpi_metrics'
-                  AND column_name = 'workspace_id'
-                  AND column_default IS NOT NULL
-              ) THEN
-                NULL;
-              END IF;
-            END $$;
-            """
-        )
-        cursor.execute(
-            """
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_kpi_workspace_key
-            ON kpi_metrics(workspace_id, key)
-            """
-        )
-        cursor.execute(
-            """
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_settings_workspace_key
-            ON app_settings(workspace_id, key)
-            """
-        )
-
     conn.commit()
     _backfill_default_workspace(conn)
+    _migrate_tenant_primary_keys(conn)
+
+
+def _migrate_tenant_primary_keys(conn) -> None:
+    """Move kpi_metrics / app_settings from global key PK to (workspace_id, key)."""
+    with conn.cursor() as cursor:
+        for table, pkey_name in (
+            ("kpi_metrics", "kpi_metrics_pkey"),
+            ("app_settings", "app_settings_pkey"),
+        ):
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                  SELECT 1
+                  FROM pg_constraint c
+                  JOIN pg_class t ON t.oid = c.conrelid
+                  JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+                  WHERE t.relname = %s
+                    AND c.contype = 'p'
+                    AND c.conname = %s
+                    AND a.attname = 'key'
+                    AND array_length(c.conkey, 1) = 1
+                ) AS legacy_pk
+                """,
+                (table, pkey_name),
+            )
+            row = cursor.fetchone()
+            legacy_pk = row["legacy_pk"] if isinstance(row, dict) else row[0]
+
+            if legacy_pk:
+                cursor.execute(
+                    f"ALTER TABLE {table} DROP CONSTRAINT {pkey_name}"
+                )
+
+            cursor.execute(
+                f"""
+                UPDATE {table}
+                SET workspace_id = (
+                    SELECT id FROM workspaces ORDER BY id LIMIT 1
+                )
+                WHERE workspace_id IS NULL
+                """
+            )
+            cursor.execute(
+                f"ALTER TABLE {table} ALTER COLUMN workspace_id SET NOT NULL"
+            )
+
+            cursor.execute(
+                """
+                SELECT EXISTS (
+                  SELECT 1 FROM pg_constraint c
+                  JOIN pg_class t ON t.oid = c.conrelid
+                  WHERE t.relname = %s AND c.contype = 'p'
+                ) AS has_pk
+                """,
+                (table,),
+            )
+            row = cursor.fetchone()
+            has_pk = row["has_pk"] if isinstance(row, dict) else row[0]
+
+            if not has_pk:
+                cursor.execute(
+                    f"ALTER TABLE {table} ADD PRIMARY KEY (workspace_id, key)"
+                )
+
+            cursor.execute(
+                f"""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_{table}_workspace_key
+                ON {table}(workspace_id, key)
+                """
+            )
+
+    conn.commit()
 
 
 def _backfill_default_workspace(conn) -> None:

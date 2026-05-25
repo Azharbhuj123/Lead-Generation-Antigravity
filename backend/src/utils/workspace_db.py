@@ -138,6 +138,7 @@ class WorkspaceMixin:
                         """
                         INSERT INTO kpi_metrics (workspace_id, key, target, actual)
                         VALUES (%s, %s, %s, %s)
+                        ON CONFLICT (workspace_id, key) DO NOTHING
                         """,
                         (ws, key, vals["target"], vals["actual"]),
                     )
