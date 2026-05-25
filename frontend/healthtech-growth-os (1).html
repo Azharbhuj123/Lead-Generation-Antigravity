@@ -1,0 +1,1317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HealthTech Growth OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Sora:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0a0c0f;
+  --bg2: #111419;
+  --bg3: #181d24;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.13);
+  --accent: #00e5a0;
+  --accent2: #0066ff;
+  --accent3: #ff4d6d;
+  --text: #e8edf2;
+  --text2: #7a8794;
+  --text3: #4a5568;
+  --mono: 'DM Mono', monospace;
+  --sans: 'Sora', sans-serif;
+  --radius: 10px;
+  --radius-lg: 16px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* Layout */
+.app { display: flex; min-height: 100vh; }
+.sidebar {
+  width: 220px;
+  min-width: 220px;
+  background: var(--bg2);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
+  z-index: 100;
+}
+.main { margin-left: 220px; flex: 1; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar-logo {
+  padding: 24px 20px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.logo-mark {
+  display: flex; align-items: center; gap: 10px;
+}
+.logo-icon {
+  width: 32px; height: 32px;
+  background: var(--accent);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+}
+.logo-text { font-size: 13px; font-weight: 600; letter-spacing: -0.02em; }
+.logo-sub { font-size: 10px; color: var(--text2); font-family: var(--mono); margin-top: 1px; }
+
+.nav { padding: 16px 12px; flex: 1; }
+.nav-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  color: var(--text2);
+  font-size: 13px;
+  font-weight: 400;
+  transition: all 0.15s;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+  user-select: none;
+}
+.nav-item:hover { color: var(--text); background: rgba(255,255,255,0.04); }
+.nav-item.active {
+  color: var(--accent);
+  background: rgba(0,229,160,0.07);
+  border-color: rgba(0,229,160,0.15);
+  font-weight: 500;
+}
+.nav-icon { width: 18px; text-align: center; font-size: 15px; }
+.nav-label { flex: 1; }
+.nav-badge {
+  font-size: 10px; font-family: var(--mono);
+  background: rgba(0,229,160,0.12);
+  color: var(--accent);
+  padding: 1px 6px; border-radius: 4px;
+}
+
+.sidebar-footer {
+  padding: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text3);
+  font-family: var(--mono);
+}
+.ai-status {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--text2);
+}
+.ai-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* Topbar */
+.topbar {
+  padding: 20px 32px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg);
+  position: sticky; top: 0; z-index: 50;
+}
+.page-title { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+.page-sub { font-size: 12px; color: var(--text2); margin-top: 2px; font-family: var(--mono); }
+.topbar-actions { display: flex; gap: 8px; align-items: center; }
+
+/* Content */
+.content { padding: 28px 32px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* Cards */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.card-title {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--text2);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title span { color: var(--text3); }
+
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+/* Metrics */
+.metric-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+}
+.metric-label { font-size: 11px; color: var(--text2); font-family: var(--mono); margin-bottom: 8px; }
+.metric-val { font-size: 28px; font-weight: 600; letter-spacing: -0.03em; }
+.metric-val.accent { color: var(--accent); }
+.metric-val.blue { color: var(--accent2); }
+.metric-sub { font-size: 11px; color: var(--text3); margin-top: 4px; font-family: var(--mono); }
+
+/* Buttons */
+.btn {
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-family: var(--sans);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--text);
+  transition: all 0.15s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.btn:hover { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.2); }
+.btn:active { transform: scale(0.98); }
+.btn-accent {
+  background: var(--accent);
+  color: #000;
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.btn-accent:hover { background: #00ccaa; border-color: #00ccaa; color: #000; }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-icon { padding: 6px 8px; font-size: 14px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+/* AI button glow */
+.btn-ai {
+  background: rgba(0,229,160,0.08);
+  border-color: rgba(0,229,160,0.25);
+  color: var(--accent);
+  font-weight: 500;
+}
+.btn-ai:hover { background: rgba(0,229,160,0.14); }
+
+/* Inputs */
+.input {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 9px 13px;
+  font-size: 13px;
+  font-family: var(--sans);
+  color: var(--text);
+  outline: none;
+  width: 100%;
+  transition: border-color 0.15s;
+}
+.input:focus { border-color: rgba(0,229,160,0.4); }
+.input::placeholder { color: var(--text3); }
+select.input { cursor: pointer; }
+textarea.input { resize: vertical; line-height: 1.6; min-height: 80px; }
+
+.form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.form-row .input { flex: 1; min-width: 140px; }
+.label { font-size: 11px; color: var(--text2); font-family: var(--mono); margin-bottom: 5px; display: block; }
+
+/* AI Response Box */
+.ai-box {
+  background: rgba(0,229,160,0.04);
+  border: 1px solid rgba(0,229,160,0.15);
+  border-radius: var(--radius-lg);
+  padding: 16px 18px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--text);
+  white-space: pre-wrap;
+  font-family: var(--sans);
+  min-height: 60px;
+  display: none;
+}
+.ai-box.active { display: block; }
+.ai-box .ai-label {
+  font-size: 10px;
+  font-family: var(--mono);
+  color: var(--accent);
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-content { color: var(--text); line-height: 1.8; }
+
+/* Typing indicator */
+.typing {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 0;
+}
+.typing span {
+  width: 5px; height: 5px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: bounce 1.2s ease-in-out infinite;
+}
+.typing span:nth-child(2) { animation-delay: 0.2s; }
+.typing span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce { 0%,80%,100%{transform:scale(0.6);opacity:0.4} 40%{transform:scale(1);opacity:1} }
+
+/* Tags / Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-family: var(--mono);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.badge-green { background: rgba(0,229,160,0.12); color: var(--accent); border: 1px solid rgba(0,229,160,0.2); }
+.badge-blue { background: rgba(0,102,255,0.12); color: #4d9fff; border: 1px solid rgba(0,102,255,0.2); }
+.badge-red { background: rgba(255,77,109,0.12); color: #ff6b84; border: 1px solid rgba(255,77,109,0.2); }
+.badge-gray { background: rgba(255,255,255,0.05); color: var(--text2); border: 1px solid var(--border); }
+.badge-amber { background: rgba(255,180,0,0.1); color: #ffb400; border: 1px solid rgba(255,180,0,0.2); }
+
+/* List rows */
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--border);
+}
+.list-row:last-child { border-bottom: none; padding-bottom: 0; }
+.list-main { flex: 1; min-width: 0; }
+.list-title { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-sub { font-size: 12px; color: var(--text2); margin-top: 2px; }
+.list-actions { display: flex; gap: 6px; }
+
+/* Progress */
+.prog-wrap { height: 4px; background: var(--bg3); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+.prog-fill { height: 100%; border-radius: 2px; transition: width 0.4s ease; }
+
+/* Pipeline stages */
+.stage-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 8px; }
+.stage-box {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 10px;
+  text-align: center;
+}
+.stage-num { font-size: 22px; font-weight: 600; color: var(--text); }
+.stage-name { font-size: 10px; color: var(--text2); font-family: var(--mono); margin-top: 3px; }
+.stage-val { font-size: 11px; color: var(--accent); margin-top: 2px; font-family: var(--mono); }
+
+/* Content idea cards */
+.idea-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 8px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.idea-idx { font-family: var(--mono); font-size: 11px; color: var(--text3); min-width: 20px; padding-top: 2px; }
+.idea-body { flex: 1; }
+.idea-text { font-size: 13px; color: var(--text); line-height: 1.5; }
+.idea-meta { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
+
+/* Offer cards */
+.offer-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  margin-bottom: 12px;
+  transition: border-color 0.2s;
+}
+.offer-card.featured { border-color: rgba(0,229,160,0.3); }
+.offer-name { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+.offer-icp { font-size: 12px; color: var(--text2); margin-bottom: 8px; }
+.offer-promise { font-size: 13px; color: var(--text); line-height: 1.5; margin-bottom: 10px; }
+.offer-footer { display: flex; align-items: center; justify-content: space-between; }
+.offer-price { font-size: 22px; font-weight: 600; color: var(--accent); font-family: var(--mono); }
+.offer-type { font-size: 11px; color: var(--text2); font-family: var(--mono); }
+
+/* KPI bars */
+.kpi-row { margin-bottom: 14px; }
+.kpi-header { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px; }
+.kpi-name { color: var(--text); }
+.kpi-nums { font-family: var(--mono); color: var(--text2); font-size: 12px; }
+
+/* Template cards */
+.tmpl-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 8px;
+}
+.tmpl-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.tmpl-title { font-size: 13px; font-weight: 500; }
+.tmpl-body {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text2);
+  white-space: pre-wrap;
+  line-height: 1.6;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  max-height: 120px;
+  overflow: hidden;
+  cursor: pointer;
+  transition: max-height 0.3s;
+}
+.tmpl-body.expanded { max-height: 600px; }
+
+/* Note cards */
+.note-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 13px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text2);
+}
+.note-date { font-size: 10px; font-family: var(--mono); color: var(--text3); margin-top: 6px; }
+
+/* Sprint timeline */
+.sprint-week {
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border);
+  align-items: flex-start;
+}
+.sprint-week:last-child { border-bottom: none; }
+.sprint-num {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+  min-width: 50px;
+  padding-top: 2px;
+}
+.sprint-body { flex: 1; }
+.sprint-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.sprint-focus { font-size: 12px; color: var(--text2); line-height: 1.6; }
+.sprint-prog { margin-top: 8px; }
+
+/* Divider */
+.divider { height: 1px; background: var(--border); margin: 16px 0; }
+
+/* Empty */
+.empty { text-align: center; padding: 32px; color: var(--text3); font-size: 13px; font-family: var(--mono); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* Activity dot */
+.act-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+.act-green { background: var(--accent); }
+.act-blue { background: var(--accent2); }
+.act-amber { background: #ffb400; }
+
+/* Responsive tweaks */
+@media (max-width: 900px) {
+  .sidebar { width: 180px; min-width: 180px; }
+  .main { margin-left: 180px; }
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .stage-row { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 700px) {
+  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+}
+
+.section-gap { margin-bottom: 20px; }
+.flex-between { display: flex; align-items: center; justify-content: space-between; }
+.flex-gap { display: flex; align-items: center; gap: 8px; }
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mono { font-family: var(--mono); }
+.text-sm { font-size: 12px; }
+.text-muted { color: var(--text2); }
+.text-accent { color: var(--accent); }
+.fw-500 { font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-mark">
+      <div class="logo-icon">⚕</div>
+      <div>
+        <div class="logo-text">Growth OS</div>
+        <div class="logo-sub">HealthTech</div>
+      </div>
+    </div>
+  </div>
+  <nav class="nav">
+    <div class="nav-item active" onclick="switchTab('dashboard')">
+      <span class="nav-icon">⬛</span><span class="nav-label">Dashboard</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('leads')">
+      <span class="nav-icon">◎</span><span class="nav-label">Leads</span><span class="nav-badge" id="nav-lead-count">0</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('outreach')">
+      <span class="nav-icon">↗</span><span class="nav-label">Outreach</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('content')">
+      <span class="nav-icon">✦</span><span class="nav-label">Content AI</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('offers')">
+      <span class="nav-icon">◈</span><span class="nav-label">Offers</span>
+    </div>
+    <div class="nav-item" onclick="switchTab('tracker')">
+      <span class="nav-icon">▦</span><span class="nav-label">Tracker</span>
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="ai-status"><div class="ai-dot"></div>Claude AI active</div>
+    <div style="margin-top:6px;color:var(--text3)">30-day sprint mode</div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+
+<!-- ═══════════════ DASHBOARD ═══════════════ -->
+<div id="panel-dashboard" class="panel active">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Command Center</div>
+      <div class="page-sub" id="today-date">Loading...</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiDailyBrief()">⚡ AI Daily Brief</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="grid-4 section-gap">
+      <div class="metric-card"><div class="metric-label">TOTAL LEADS</div><div class="metric-val accent" id="stat-leads">0</div><div class="metric-sub">in pipeline</div></div>
+      <div class="metric-card"><div class="metric-label">OUTREACH SENT</div><div class="metric-val blue" id="stat-out">0</div><div class="metric-sub">messages logged</div></div>
+      <div class="metric-card"><div class="metric-label">REPLY RATE</div><div class="metric-val" id="stat-rr">0%</div><div class="metric-sub" id="stat-replies-sub">0 replies</div></div>
+      <div class="metric-card"><div class="metric-label">PIPELINE VALUE</div><div class="metric-val accent" id="stat-pipe">$0</div><div class="metric-sub">est. total</div></div>
+    </div>
+
+    <div id="ai-brief-box" class="ai-box">
+      <div class="ai-label">⚡ AI DAILY BRIEF</div>
+      <div class="ai-content" id="ai-brief-content"></div>
+    </div>
+
+    <div class="grid-2 section-gap">
+      <div class="card">
+        <div class="card-title">PIPELINE STAGES</div>
+        <div class="stage-row" id="pipeline-vis"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">TODAY'S PRIORITIES</div>
+        <div id="today-actions"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">30-DAY SPRINT <span>WEEK PROGRESS</span></div>
+      <div id="sprint-progress"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">RECENT ACTIVITY</div>
+      <div id="recent-activity"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ LEADS ═══════════════ -->
+<div id="panel-leads" class="panel">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Lead Pipeline</div>
+      <div class="page-sub">Track and advance every opportunity</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiScoreLeads()">🧠 AI Score All Leads</button>
+      <button class="btn btn-accent" onclick="document.getElementById('add-lead-form').classList.toggle('active-form')">+ Add Lead</button>
+    </div>
+  </div>
+  <div class="content">
+    <div id="add-lead-form" class="card" style="display:none">
+      <div class="card-title">NEW LEAD</div>
+      <div class="form-row">
+        <div style="flex:2;min-width:140px"><span class="label">Name / Company</span><input class="input" id="l-name" placeholder="e.g. Dr. Ahmed Clinic"></div>
+        <div style="flex:2;min-width:140px"><span class="label">Role / ICP</span><input class="input" id="l-role" placeholder="e.g. Private clinic owner"></div>
+        <div style="flex:1;min-width:120px"><span class="label">Stage</span>
+          <select class="input" id="l-stage">
+            <option>New</option><option>Contacted</option><option>Interested</option><option>Demo</option><option>Proposal</option><option>Closed Won</option><option>Closed Lost</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div style="flex:1;min-width:120px"><span class="label">Deal Value ($)</span><input class="input" id="l-val" placeholder="e.g. 3000" type="number"></div>
+        <div style="flex:2;min-width:200px"><span class="label">Notes</span><input class="input" id="l-notes" placeholder="Quick note..."></div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-accent" onclick="addLead()">Add Lead</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="flex-between" style="margin-bottom:14px">
+        <div class="card-title" style="margin:0">ALL LEADS <span id="lead-count-label">0</span></div>
+        <div class="flex-gap">
+          <select class="input" id="lead-filter" onchange="renderLeads()" style="width:auto;font-size:12px">
+            <option value="All">All stages</option>
+            <option>New</option><option>Contacted</option><option>Interested</option><option>Demo</option><option>Proposal</option><option>Closed Won</option><option>Closed Lost</option>
+          </select>
+        </div>
+      </div>
+      <div id="lead-list"></div>
+    </div>
+
+    <div id="ai-leads-box" class="ai-box">
+      <div class="ai-label">🧠 AI LEAD SCORING</div>
+      <div class="ai-content" id="ai-leads-content"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ OUTREACH ═══════════════ -->
+<div id="panel-outreach" class="panel">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Outreach Engine</div>
+      <div class="page-sub">AI-crafted messages + activity log</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiWriteOutreach()">✍️ AI Write Message</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="card">
+      <div class="card-title">AI MESSAGE WRITER</div>
+      <div class="form-row">
+        <div style="flex:2;min-width:140px"><span class="label">Prospect name / company</span><input class="input" id="ow-name" placeholder="e.g. Dr. Hassan, TeleClinic PK"></div>
+        <div style="flex:2;min-width:140px"><span class="label">Their role / pain point</span><input class="input" id="ow-pain" placeholder="e.g. clinic owner losing patients to competitors"></div>
+        <div style="flex:1;min-width:120px"><span class="label">Channel</span>
+          <select class="input" id="ow-channel">
+            <option>Cold email</option><option>LinkedIn DM</option><option>WhatsApp</option><option>Follow-up email</option><option>Demo invite</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex-gap mt-8">
+        <button class="btn btn-ai" onclick="aiWriteOutreach()" id="ow-btn">⚡ Generate message</button>
+      </div>
+      <div id="ai-outreach-box" class="ai-box">
+        <div class="ai-label">✍️ AI-GENERATED MESSAGE</div>
+        <div class="ai-content" id="ai-outreach-content"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">LOG OUTREACH</div>
+      <div class="form-row">
+        <div style="flex:2;min-width:120px"><span class="label">Contact</span><input class="input" id="ol-name" placeholder="Name"></div>
+        <div style="flex:1;min-width:110px"><span class="label">Channel</span>
+          <select class="input" id="ol-channel">
+            <option>Email</option><option>LinkedIn DM</option><option>WhatsApp</option><option>Phone</option><option>Referral</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:130px"><span class="label">Status</span>
+          <select class="input" id="ol-status">
+            <option>Sent</option><option>Replied</option><option>Meeting booked</option><option>No response</option>
+          </select>
+        </div>
+        <div style="flex:2;min-width:140px"><span class="label">Note</span><input class="input" id="ol-note" placeholder="Quick note..."></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn btn-accent" onclick="addOutreach()">Log</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">OUTREACH LOG <span id="out-count">0 messages</span></div>
+      <div id="out-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">PROVEN TEMPLATES</div>
+      <div id="tmpl-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ CONTENT AI ═══════════════ -->
+<div id="panel-content" class="panel">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Content AI</div>
+      <div class="page-sub">Generate authority content for health tech</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiGenerateIdeas()">⚡ Generate 5 Ideas</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="card">
+      <div class="card-title">AI CONTENT GENERATOR</div>
+      <div class="form-row">
+        <div style="flex:2;min-width:200px"><span class="label">Topic / angle / keyword</span><input class="input" id="ct-topic" placeholder="e.g. patient retention, telehealth in Pakistan, health SaaS pricing"></div>
+        <div style="flex:1;min-width:130px"><span class="label">Format</span>
+          <select class="input" id="ct-format">
+            <option>LinkedIn post</option><option>Twitter/X thread</option><option>Cold email subject lines</option><option>Newsletter intro</option><option>Video hook</option><option>Case study outline</option><option>Webinar description</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:130px"><span class="label">Tone</span>
+          <select class="input" id="ct-tone">
+            <option>Authority / expert</option><option>Founder story</option><option>Data-driven</option><option>Conversational</option><option>Urgent / FOMO</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end"><button class="btn btn-ai" onclick="aiGenerateContent()">⚡ Generate</button></div>
+      </div>
+      <div id="ai-content-box" class="ai-box">
+        <div class="ai-label">⚡ AI-GENERATED CONTENT</div>
+        <div class="ai-content" id="ai-content-text"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">AI IDEA BANK <span id="idea-count">0 ideas</span></div>
+      <div id="idea-bank"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">ADD YOUR OWN IDEA</div>
+      <div class="form-row">
+        <input class="input" id="ci-text" placeholder="Content idea or hook..." style="flex:3;min-width:180px">
+        <select class="input" id="ci-format" style="flex:1;min-width:130px">
+          <option>LinkedIn post</option><option>Short video</option><option>Newsletter</option><option>Case study</option><option>Thread</option><option>Blog</option>
+        </select>
+        <button class="btn btn-accent" onclick="addContentIdea()">Add</button>
+      </div>
+      <div id="custom-ideas"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ OFFERS ═══════════════ -->
+<div id="panel-offers" class="panel">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Offer Positioning</div>
+      <div class="page-sub">AI-refined packages that convert</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiRefineOffer()">🧠 AI Refine Positioning</button>
+    </div>
+  </div>
+  <div class="content">
+    <div id="offers-list"></div>
+
+    <div class="card">
+      <div class="card-title">CREATE NEW OFFER</div>
+      <div class="form-row">
+        <div style="flex:3;min-width:200px"><span class="label">Offer name</span><input class="input" id="of-name" placeholder="e.g. Clinic Growth Sprint"></div>
+        <div style="flex:1;min-width:100px"><span class="label">Price ($)</span><input class="input" id="of-price" placeholder="1500" type="number"></div>
+        <div style="flex:1;min-width:120px"><span class="label">Type</span>
+          <select class="input" id="of-type"><option>One-time</option><option>Monthly retainer</option><option>Per seat</option><option>Custom</option></select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div style="flex:1;min-width:200px"><span class="label">Who it's for (ICP)</span><textarea class="input" id="of-who" rows="2" placeholder="Private clinic owners with 5-20 staff..."></textarea></div>
+        <div style="flex:1;min-width:200px"><span class="label">Key outcome / promise</span><textarea class="input" id="of-outcome" rows="2" placeholder="Book 30 more patients per month..."></textarea></div>
+      </div>
+      <div class="flex-gap">
+        <button class="btn btn-accent" onclick="addOffer()">Add Offer</button>
+        <button class="btn btn-ai" onclick="aiRefineOffer()">🧠 AI Refine Positioning</button>
+      </div>
+      <div id="ai-offer-box" class="ai-box">
+        <div class="ai-label">🧠 AI POSITIONING ADVICE</div>
+        <div class="ai-content" id="ai-offer-content"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ TRACKER ═══════════════ -->
+<div id="panel-tracker" class="panel">
+  <div class="topbar">
+    <div>
+      <div class="page-title">Performance Tracker</div>
+      <div class="page-sub">KPIs, sprint plan & weekly review</div>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn btn-ai" onclick="aiWeeklyAnalysis()">📊 AI Weekly Analysis</button>
+    </div>
+  </div>
+  <div class="content">
+    <div class="card">
+      <div class="card-title">30-DAY KPI DASHBOARD</div>
+      <div id="kpi-bars"></div>
+      <div class="divider"></div>
+      <div class="flex-gap" style="flex-wrap:wrap">
+        <select class="input" id="kpi-sel" style="flex:2;min-width:160px">
+          <option>Leads generated</option><option>Outreach sent</option><option>Replies received</option><option>Demos booked</option><option>Deals closed</option><option>Revenue ($)</option><option>Content published</option>
+        </select>
+        <input class="input" id="kpi-target" placeholder="Target" style="flex:1;max-width:90px">
+        <input class="input" id="kpi-actual" placeholder="Actual" style="flex:1;max-width:90px">
+        <button class="btn btn-accent" onclick="updateKPI()">Update</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">4-WEEK BUILD PLAN</div>
+      <div id="build-plan-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">WEEKLY REFLECTION</div>
+      <div id="weekly-notes-list"></div>
+      <textarea class="input mt-8" id="wn-input" rows="3" placeholder="What worked this week? What didn't? What's the #1 move for next week?"></textarea>
+      <div class="flex-gap mt-8">
+        <button class="btn btn-accent" onclick="saveNote()">Save Note</button>
+        <button class="btn btn-ai" onclick="aiWeeklyAnalysis()">📊 AI Analyse My Week</button>
+      </div>
+      <div id="ai-tracker-box" class="ai-box">
+        <div class="ai-label">📊 AI WEEKLY ANALYSIS</div>
+        <div class="ai-content" id="ai-tracker-content"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+</div><!-- /app -->
+
+<script>
+// ─── CLAUDE API ───────────────────────────────────────────────────────
+async function askClaude(prompt, targetEl, boxEl) {
+  boxEl.classList.add('active');
+  targetEl.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.find(b => b.type === 'text')?.text || 'No response.';
+    targetEl.textContent = text;
+  } catch (e) {
+    targetEl.textContent = 'API error. Make sure your Anthropic API key is configured.';
+  }
+}
+
+// ─── STATE ────────────────────────────────────────────────────────────
+let state = {
+  leads: [
+    {id:1, name:'Dr. Khalid Clinic', role:'Private clinic owner', stage:'Interested', value:3000, notes:'Wants patient booking system', added:Date.now()-86400000*3},
+    {id:2, name:'TeleHealth PK', role:'Digital health startup', stage:'Demo', value:8000, notes:'Meeting Friday', added:Date.now()-86400000*2},
+    {id:3, name:'NutriCare App', role:'Wellness app co-founder', stage:'Contacted', value:2000, notes:'', added:Date.now()-86400000},
+    {id:4, name:'MedSupply Co.', role:'Supply chain manager', stage:'New', value:5000, notes:'', added:Date.now()},
+  ],
+  outreach: [
+    {id:1, name:'Dr. Khalid', channel:'Email', status:'Replied', note:'Wants a demo Thursday', ts:Date.now()-86400000*2},
+    {id:2, name:'TeleHealth PK', channel:'LinkedIn DM', status:'Meeting booked', note:'Zoom set for Friday', ts:Date.now()-86400000},
+    {id:3, name:'NutriCare App', channel:'WhatsApp', status:'Sent', note:'', ts:Date.now()-3600000*5},
+  ],
+  customContent: [],
+  aiIdeas: [],
+  offers: [
+    {id:1, name:'Clinic Growth Sprint', who:'Private clinic owners (5-20 staff)', outcome:'Book 30 more patients/month using our digital intake system', price:1500, type:'One-time', featured:true},
+    {id:2, name:'HealthTech SaaS Audit', who:'Early-stage health tech founders', outcome:'Full PMF analysis + 3 quick-win optimisations delivered in 72hrs', price:750, type:'One-time', featured:false},
+    {id:3, name:'Growth Retainer', who:'Health businesses ready to scale', outcome:'Monthly pipeline management, content & outreach execution — done for you', price:2500, type:'Monthly retainer', featured:false},
+  ],
+  kpis: {
+    'Leads generated': {target:40, actual:4},
+    'Outreach sent': {target:100, actual:3},
+    'Replies received': {target:30, actual:2},
+    'Demos booked': {target:10, actual:1},
+    'Deals closed': {target:3, actual:0},
+    'Revenue ($)': {target:10000, actual:0},
+    'Content published': {target:20, actual:1},
+  },
+  weeklyNotes: [],
+  nextId: 10,
+};
+
+const stageOrder = ['New','Contacted','Interested','Demo','Proposal','Closed Won','Closed Lost'];
+const buildPlan = [
+  {week:'Week 1', title:'Foundation', focus:'Define ICP, build lead list of 50, sharpen 3 offers, create 5 outreach templates. Target: 10 outreach messages sent.', prog:75},
+  {week:'Week 2', title:'Outreach Blitz', focus:'Send 30+ personalised messages daily. Post 3 content pieces. Book 3 demo calls. Log every interaction. Target: 3 demos booked.', prog:35},
+  {week:'Week 3', title:'Convert', focus:'Run demos, send proposals, follow up at 48 hours. Publish 2 case studies. Close first deal. Target: 1 deal closed.', prog:10},
+  {week:'Week 4', title:'Scale', focus:'Double down on highest reply-rate channel. Refine offer based on real objections. Close 2 more deals. Set month 2 targets.', prog:0},
+];
+const templates = [
+  {title:'Cold intro email', channel:'Email', body:`Subject: Quick question about [clinic/product name]\n\nHi [Name],\n\nI help health businesses in [city] add [outcome] without [painful thing].\n\nI've worked with [similar company type] and helped them [specific result].\n\nWould a 20-min call this week make sense?\n\n— [Your name]`},
+  {title:'LinkedIn DM (short)', channel:'LinkedIn', body:`Hi [Name] — saw your work at [Company].\n\nI help health teams with [specific outcome]. Would love to share how we did it for [similar client].\n\nWorth a quick chat?`},
+  {title:'Follow-up #1 (Day 3)', channel:'Email', body:`Hi [Name],\n\nJust following up on my note from [day]. Completely understand if the timing isn't right.\n\nHappy to send a quick case study showing how we helped [similar company] with [outcome].\n\nWorth 15 mins?`},
+  {title:'Demo confirmation', channel:'Email', body:`Hi [Name],\n\nLooking forward to our call on [day] at [time].\n\nI'll walk you through [specific feature/outcome] and answer any questions you have.\n\nSpeak soon!`},
+];
+
+// ─── HELPERS ──────────────────────────────────────────────────────────
+function stageBadge(s) {
+  const m = {'New':'badge-gray','Contacted':'badge-blue','Interested':'badge-amber','Demo':'badge-blue','Proposal':'badge-amber','Closed Won':'badge-green','Closed Lost':'badge-red'};
+  return `<span class="badge ${m[s]||'badge-gray'}">${s}</span>`;
+}
+function statusBadge(s) {
+  const m = {'Sent':'badge-gray','Replied':'badge-green','Meeting booked':'badge-green','No response':'badge-red'};
+  return `<span class="badge ${m[s]||'badge-gray'}">${s}</span>`;
+}
+function fv(v) { return v ? '$'+Number(v).toLocaleString() : '—'; }
+function ts(t) { return new Date(t).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}); }
+
+// ─── DASHBOARD ────────────────────────────────────────────────────────
+function updateDashboard() {
+  const leads = state.leads;
+  const out = state.outreach;
+  const replies = out.filter(o => o.status==='Replied'||o.status==='Meeting booked').length;
+  const pipeVal = leads.filter(l=>l.stage!=='Closed Lost').reduce((a,l)=>a+(Number(l.value)||0),0);
+  const rr = out.length ? Math.round(replies/out.length*100) : 0;
+
+  document.getElementById('stat-leads').textContent = leads.length;
+  document.getElementById('stat-out').textContent = out.length;
+  document.getElementById('stat-rr').textContent = rr+'%';
+  document.getElementById('stat-replies-sub').textContent = replies+' replies';
+  document.getElementById('stat-pipe').textContent = '$'+pipeVal.toLocaleString();
+  document.getElementById('nav-lead-count').textContent = leads.length;
+
+  // Pipeline stages
+  const stages = ['New','Contacted','Interested','Demo','Proposal','Closed Won'];
+  document.getElementById('pipeline-vis').innerHTML = stages.map(s => {
+    const c = leads.filter(l=>l.stage===s);
+    const v = c.reduce((a,l)=>a+(Number(l.value)||0),0);
+    return `<div class="stage-box"><div class="stage-num">${c.length}</div><div class="stage-name">${s}</div>${v?`<div class="stage-val">${fv(v)}</div>`:''}</div>`;
+  }).join('');
+
+  // Today's actions
+  const followUps = out.filter(o=>o.status==='Sent').slice(0,2);
+  document.getElementById('today-actions').innerHTML = [
+    `<div class="list-row"><div class="act-dot act-amber"></div><div class="list-main"><div class="list-title">Send ${Math.max(0,10-out.length)} outreach messages today</div><div class="list-sub">Daily target: 10 messages</div></div></div>`,
+    ...followUps.map(f=>`<div class="list-row"><div class="act-dot act-blue"></div><div class="list-main"><div class="list-title">Follow up: ${f.name}</div><div class="list-sub">3-day follow-up window open</div></div></div>`),
+    `<div class="list-row"><div class="act-dot act-green"></div><div class="list-main"><div class="list-title">Publish 1 content piece</div><div class="list-sub">Consistency = inbound</div></div></div>`,
+  ].join('');
+
+  // Sprint progress
+  document.getElementById('sprint-progress').innerHTML = buildPlan.map(p=>`
+    <div class="sprint-week">
+      <div class="sprint-num mono text-muted">${p.week}</div>
+      <div class="sprint-body">
+        <div class="sprint-title">${p.title}</div>
+        <div class="sprint-focus">${p.focus}</div>
+        <div class="sprint-prog"><div class="prog-wrap"><div class="prog-fill" style="width:${p.prog}%;background:${p.prog>=70?'var(--accent)':p.prog>=30?'var(--accent2)':'var(--text3)'}"></div></div></div>
+      </div>
+    </div>`).join('');
+
+  // Recent activity
+  const all = [
+    ...out.map(o=>({ts:o.ts, text:`Outreach to ${o.name} via ${o.channel} — ${o.status}`, dot:'act-blue'})),
+    ...leads.map(l=>({ts:l.added, text:`Lead added: ${l.name} (${l.stage}) ${l.value?fv(l.value):''}`, dot:'act-green'}))
+  ].sort((a,b)=>b.ts-a.ts).slice(0,6);
+  document.getElementById('recent-activity').innerHTML = all.length
+    ? all.map(a=>`<div class="list-row"><div class="act-dot ${a.dot}"></div><div class="list-main"><div class="list-title">${a.text}</div><div class="list-sub">${ts(a.ts)}</div></div></div>`).join('')
+    : '<div class="empty">No activity yet — add your first lead</div>';
+}
+
+async function aiDailyBrief() {
+  const leads = state.leads;
+  const out = state.outreach;
+  const replies = out.filter(o=>o.status==='Replied'||o.status==='Meeting booked').length;
+  const prompt = `You are a senior growth advisor for a health tech business in Pakistan. Based on this data, give a sharp, actionable daily brief in 4-5 sentences. Be direct and specific.
+
+Data:
+- Total leads: ${leads.length} (stages: ${stageOrder.map(s=>s+': '+leads.filter(l=>l.stage===s).length).join(', ')})
+- Outreach sent: ${out.length}, replies: ${replies}, reply rate: ${out.length?Math.round(replies/out.length*100):0}%
+- Pipeline value: $${leads.reduce((a,l)=>a+(Number(l.value)||0),0).toLocaleString()}
+- Today's date: ${new Date().toDateString()}
+
+Give: 1) What's the biggest opportunity right now, 2) The #1 action to take today, 3) One warning or risk to watch.`;
+  await askClaude(prompt, document.getElementById('ai-brief-content'), document.getElementById('ai-brief-box'));
+}
+
+// ─── LEADS ────────────────────────────────────────────────────────────
+function renderLeads() {
+  const filter = document.getElementById('lead-filter').value;
+  const leads = filter==='All' ? state.leads : state.leads.filter(l=>l.stage===filter);
+  document.getElementById('lead-count-label').textContent = state.leads.length;
+  document.getElementById('lead-list').innerHTML = leads.length
+    ? leads.map(l=>`
+      <div class="list-row">
+        <div class="list-main">
+          <div class="list-title">${l.name}</div>
+          <div class="list-sub">${l.role}${l.notes?' · '+l.notes:''}</div>
+        </div>
+        ${stageBadge(l.stage)}
+        <span class="text-accent mono text-sm" style="min-width:50px;text-align:right">${fv(l.value)}</span>
+        <div class="list-actions">
+          <button class="btn btn-sm" onclick="advanceLead(${l.id})" title="Advance stage">→</button>
+          <button class="btn btn-sm" onclick="removeLead(${l.id})" style="color:var(--accent3)">✕</button>
+        </div>
+      </div>`).join('')
+    : '<div class="empty">No leads in this stage</div>';
+}
+
+function addLead() {
+  const n = document.getElementById('l-name').value.trim();
+  if(!n) return;
+  state.leads.push({id:state.nextId++, name:n, role:document.getElementById('l-role').value||'—', stage:document.getElementById('l-stage').value, value:document.getElementById('l-val').value||0, notes:document.getElementById('l-notes').value, added:Date.now()});
+  ['l-name','l-role','l-val','l-notes'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('add-lead-form').style.display='none';
+  renderLeads(); updateDashboard();
+}
+function advanceLead(id) {
+  const l = state.leads.find(x=>x.id===id);
+  if(!l) return;
+  const i = stageOrder.indexOf(l.stage);
+  if(i < stageOrder.length-1) l.stage = stageOrder[i+1];
+  renderLeads(); updateDashboard();
+}
+function removeLead(id) { state.leads = state.leads.filter(x=>x.id!==id); renderLeads(); updateDashboard(); }
+
+async function aiScoreLeads() {
+  const leads = state.leads.filter(l=>l.stage!=='Closed Won'&&l.stage!=='Closed Lost');
+  if(!leads.length) return alert('Add some leads first');
+  const prompt = `You are a B2B health tech sales advisor. Score and prioritise these leads for a health tech founder in Pakistan. For each lead, give a score 1-10 and one specific action to take.
+
+Leads:
+${leads.map(l=>`- ${l.name} (${l.role}) | Stage: ${l.stage} | Value: $${l.value} | Notes: ${l.notes||'none'}`).join('\n')}
+
+Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentence overall recommendation.`;
+  await askClaude(prompt, document.getElementById('ai-leads-content'), document.getElementById('ai-leads-box'));
+}
+
+// ─── OUTREACH ────────────────────────────────────────────────────────
+function renderOutreach() {
+  document.getElementById('out-count').textContent = state.outreach.length+' messages';
+  document.getElementById('out-list').innerHTML = state.outreach.length
+    ? [...state.outreach].reverse().map(o=>`
+      <div class="list-row">
+        <div class="list-main">
+          <div class="list-title">${o.name}</div>
+          <div class="list-sub">${o.channel}${o.note?' · '+o.note:''}</div>
+        </div>
+        ${statusBadge(o.status)}
+        <span class="text-sm text-muted mono">${ts(o.ts)}</span>
+        <button class="btn btn-sm" onclick="removeOut(${o.id})" style="color:var(--accent3)">✕</button>
+      </div>`).join('')
+    : '<div class="empty">No outreach logged yet</div>';
+}
+
+function addOutreach() {
+  const n = document.getElementById('ol-name').value.trim();
+  if(!n) return;
+  state.outreach.push({id:state.nextId++, name:n, channel:document.getElementById('ol-channel').value, status:document.getElementById('ol-status').value, note:document.getElementById('ol-note').value, ts:Date.now()});
+  document.getElementById('ol-name').value=''; document.getElementById('ol-note').value='';
+  renderOutreach(); updateDashboard();
+}
+function removeOut(id) { state.outreach=state.outreach.filter(x=>x.id!==id); renderOutreach(); updateDashboard(); }
+
+function renderTemplates() {
+  document.getElementById('tmpl-list').innerHTML = templates.map((t,i)=>`
+    <div class="tmpl-card">
+      <div class="tmpl-head">
+        <span class="tmpl-title">${t.title}</span>
+        <span class="badge badge-gray">${t.channel}</span>
+      </div>
+      <div class="tmpl-body" onclick="this.classList.toggle('expanded')">${t.body}</div>
+    </div>`).join('');
+}
+
+async function aiWriteOutreach() {
+  const name = document.getElementById('ow-name').value.trim();
+  const pain = document.getElementById('ow-pain').value.trim();
+  const channel = document.getElementById('ow-channel').value;
+  if(!name || !pain) return alert('Fill in the prospect details first');
+  const prompt = `You are a B2B health tech growth expert. Write a ${channel} message for this prospect.
+
+Prospect: ${name}
+Their situation / pain: ${pain}
+Channel: ${channel}
+My business: A health tech growth consultancy helping clinics, health startups, and wellness businesses in Pakistan grow faster.
+
+Rules: Be specific, not generic. Show you understand their world. Include a clear, low-friction CTA. Keep it short (max 120 words for DMs, 200 for emails). Sound like a smart founder, not a salesperson.
+
+${channel==='Cold email'?'Include a compelling subject line.':''}`;
+  await askClaude(prompt, document.getElementById('ai-outreach-content'), document.getElementById('ai-outreach-box'));
+}
+
+// ─── CONTENT ─────────────────────────────────────────────────────────
+function renderAiIdeas() {
+  document.getElementById('idea-count').textContent = state.aiIdeas.length+' ideas';
+  document.getElementById('idea-bank').innerHTML = state.aiIdeas.length
+    ? state.aiIdeas.map((idea,i)=>`
+      <div class="idea-card">
+        <div class="idea-idx">${String(i+1).padStart(2,'0')}</div>
+        <div class="idea-body">
+          <div class="idea-text">${idea.text}</div>
+          <div class="idea-meta">
+            <span class="badge badge-blue">${idea.format}</span>
+            <button class="btn btn-sm btn-ai" onclick="aiExpandIdea(${i})">⚡ Write this</button>
+          </div>
+        </div>
+      </div>`).join('')
+    : '<div class="empty">Click "Generate 5 Ideas" to fill your content bank with AI-powered ideas</div>';
+}
+
+function renderCustomIdeas() {
+  document.getElementById('custom-ideas').innerHTML = state.customContent.length
+    ? state.customContent.map((c,i)=>`
+      <div class="idea-card">
+        <div class="idea-idx">${String(i+1).padStart(2,'0')}</div>
+        <div class="idea-body">
+          <div class="idea-text">${c.text}</div>
+          <div class="idea-meta">
+            <span class="badge badge-gray">${c.format}</span>
+            <button class="btn btn-sm btn-ai" onclick="aiExpandCustomIdea(${i})">⚡ Write this</button>
+            <button class="btn btn-sm" onclick="removeCustomIdea(${i})" style="color:var(--accent3)">✕</button>
+          </div>
+        </div>
+      </div>`).join('')
+    : '';
+}
+
+function addContentIdea() {
+  const t = document.getElementById('ci-text').value.trim();
+  if(!t) return;
+  state.customContent.push({text:t, format:document.getElementById('ci-format').value});
+  document.getElementById('ci-text').value='';
+  renderCustomIdeas();
+}
+function removeCustomIdea(i) { state.customContent.splice(i,1); renderCustomIdeas(); }
+
+async function aiGenerateIdeas() {
+  const box = document.getElementById('ai-content-box');
+  const el = document.getElementById('ai-content-text');
+  box.classList.add('active');
+  el.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+  const prompt = `You are a content strategist for a health tech growth business in Pakistan. Generate 5 high-performing content ideas that will attract health business owners, clinic managers, and health startup founders.
+
+Format EXACTLY as JSON array (no markdown, no backticks):
+[{"text":"hook/idea","format":"LinkedIn post"},...]
+
+Formats to use: LinkedIn post, Twitter/X thread, Short video, Case study, Newsletter.
+Make each hook specific, punchy, and data-driven or story-driven. No generic advice. Think: what would a health business owner stop scrolling for?`;
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model:'claude-sonnet-4-20250514', max_tokens:1000, messages:[{role:'user',content:prompt}]})
+    });
+    const data = await res.json();
+    const text = data.content?.find(b=>b.type==='text')?.text||'[]';
+    const clean = text.replace(/```json|```/g,'').trim();
+    const ideas = JSON.parse(clean);
+    state.aiIdeas = [...state.aiIdeas, ...ideas];
+    renderAiIdeas();
+    el.textContent = `Generated ${ideas.length} new ideas and added to your idea bank above.`;
+  } catch(e) {
+    el.textContent = 'Error generating ideas. Check API configuration.';
+  }
+}
+
+async function aiGenerateContent() {
+  const topic = document.getElementById('ct-topic').value.trim();
+  if(!topic) return alert('Enter a topic first');
+  const format = document.getElementById('ct-format').value;
+  const tone = document.getElementById('ct-tone').value;
+  const prompt = `You are a health tech content expert. Write a full ${format} on this topic: "${topic}"
+
+Tone: ${tone}
+Audience: Health business owners, clinic managers, health tech founders in Pakistan
+Format: ${format}
+
+Write the complete, ready-to-publish piece. No preamble, no meta-commentary — just the content itself. Make it engaging, specific, and actionable. For LinkedIn posts, use short punchy paragraphs and a strong hook. For threads, number each tweet. For subject lines, give 5 options.`;
+  await askClaude(prompt, document.getElementById('ai-content-text'), document.getElementById('ai-content-box'));
+}
+
+async function aiExpandIdea(i) {
+  const idea = state.aiIdeas[i];
+  document.getElementById('ct-topic').value = idea.text;
+  document.getElementById('ct-format').value = idea.format;
+  switchTab('content');
+  await aiGenerateContent();
+}
+async function aiExpandCustomIdea(i) {
+  const idea = state.customContent[i];
+  document.getElementById('ct-topic').value = idea.text;
+  document.getElementById('ct-format').value = idea.format;
+  await aiGenerateContent();
+}
+
+// ─── OFFERS ──────────────────────────────────────────────────────────
+function renderOffers() {
+  document.getElementById('offers-list').innerHTML = state.offers.map((o,i)=>`
+    <div class="offer-card ${o.featured?'featured':''}">
+      ${o.featured?'<span class="badge badge-green" style="margin-bottom:10px">Flagship offer</span><br>':''}
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">
+        <div style="flex:1">
+          <div class="offer-name">${o.name}</div>
+          <div class="offer-icp">For: ${o.who}</div>
+          <div class="offer-promise">${o.outcome}</div>
+          <span class="badge badge-gray">${o.type}</span>
+        </div>
+        <div style="text-align:right;flex-shrink:0">
+          <div class="offer-price">${fv(o.price)}</div>
+          <div class="offer-type">${o.type}</div>
+          <button class="btn btn-sm" style="margin-top:10px;color:var(--accent3)" onclick="removeOffer(${i})">Remove</button>
+        </div>
+      </div>
+    </div>`).join('');
+}
+
+function addOffer() {
+  const n = document.getElementById('of-name').value.trim();
+  if(!n) return;
+  state.offers.push({id:state.nextId++, name:n, who:document.getElementById('of-who').value||'—', outcome:document.getElementById('of-outcome').value||'—', price:document.getElementById('of-price').value||0, type:document.getElementById('of-type').value, featured:false});
+  ['of-name','of-who','of-outcome','of-price'].forEach(id=>document.getElementById(id).value='');
+  renderOffers();
+}
+function removeOffer(i) { state.offers.splice(i,1); renderOffers(); }
+
+async function aiRefineOffer() {
+  const offers = state.offers;
+  const prompt = `You are a B2B offer positioning expert specialising in health tech. Analyse these offers and give sharp positioning advice.
+
+Offers:
+${offers.map(o=>`- ${o.name}: For ${o.who}. Promise: ${o.outcome}. Price: $${o.price} (${o.type})`).join('\n')}
+
+Give:
+1. Which offer is strongest and why (2 sentences)
+2. One specific improvement for the weakest offer
+3. A better outcome statement for the flagship offer (rewrite it)
+4. Pricing opinion — are they leaving money on the table?
+
+Be direct. No generic advice.`;
+  await askClaude(prompt, document.getElementById('ai-offer-content'), document.getElementById('ai-offer-box'));
+}
+
+// ─── TRACKER ─────────────────────────────────────────────────────────
+function renderKPIs() {
+  document.getElementById('kpi-bars').innerHTML = Object.entries(state.kpis).map(([k,v])=>{
+    const pct = v.target>0 ? Math.min(100, Math.round(v.actual/v.target*100)) : 0;
+    const col = pct>=100?'var(--accent)':pct>=50?'var(--accent2)':'#ffb400';
+    return `<div class="kpi-row">
+      <div class="kpi-header">
+        <span class="kpi-name">${k}</span>
+        <span class="kpi-nums">${v.actual} / ${v.target} <span style="color:var(--text3)">(${pct}%)</span></span>
+      </div>
+      <div class="prog-wrap"><div class="prog-fill" style="width:${pct}%;background:${col}"></div></div>
+    </div>`;
+  }).join('');
+}
+
+function updateKPI() {
+  const k = document.getElementById('kpi-sel').value;
+  const t = document.getElementById('kpi-target').value;
+  const a = document.getElementById('kpi-actual').value;
+  if(!state.kpis[k]) state.kpis[k] = {target:0, actual:0};
+  if(t) state.kpis[k].target = Number(t);
+  if(a) state.kpis[k].actual = Number(a);
+  document.getElementById('kpi-target').value=''; document.getElementById('kpi-actual').value='';
+  renderKPIs();
+}
+
+function renderBuildPlan() {
+  document.getElementById('build-plan-list').innerHTML = buildPlan.map(p=>`
+    <div class="sprint-week">
+      <div class="sprint-num mono text-muted">${p.week}</div>
+      <div class="sprint-body">
+        <div class="sprint-title">${p.title}</div>
+        <div class="sprint-focus">${p.focus}</div>
+        <div class="sprint-prog"><div class="prog-wrap"><div class="prog-fill" style="width:${p.prog}%;background:${p.prog>=70?'var(--accent)':p.prog>=30?'var(--accent2)':'var(--text3)'}"></div></div></div>
+      </div>
+    </div>`).join('');
+}
+
+function renderWeeklyNotes() {
+  document.getElementById('weekly-notes-list').innerHTML = state.weeklyNotes.length
+    ? state.weeklyNotes.slice(-3).reverse().map(n=>`<div class="note-card">${n.text}<div class="note-date">${new Date(n.ts).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})}</div></div>`).join('')
+    : '';
+}
+
+function saveNote() {
+  const t = document.getElementById('wn-input').value.trim();
+  if(!t) return;
+  state.weeklyNotes.push({text:t, ts:Date.now()});
+  document.getElementById('wn-input').value='';
+  renderWeeklyNotes();
+}
+
+async function aiWeeklyAnalysis() {
+  const note = document.getElementById('wn-input').value.trim() || (state.weeklyNotes.slice(-1)[0]?.text || '');
+  const kpiSummary = Object.entries(state.kpis).map(([k,v])=>`${k}: ${v.actual}/${v.target}`).join(', ');
+  const prompt = `You are a growth coach for a health tech founder. Analyse this week's performance and give a sharp, actionable coaching note.
+
+KPIs this week: ${kpiSummary}
+Leads in pipeline: ${state.leads.length} (${state.leads.filter(l=>l.stage==='Interested'||l.stage==='Demo'||l.stage==='Proposal').length} hot)
+Outreach sent: ${state.outreach.length}, reply rate: ${state.outreach.length?Math.round(state.outreach.filter(o=>o.status==='Replied'||o.status==='Meeting booked').length/state.outreach.length*100):0}%
+Founder's reflection: ${note||'Not provided'}
+
+Give:
+1. What's working (be specific, 2 sentences)
+2. The single biggest bottleneck right now
+3. The #1 priority for next week (one clear action)
+4. A motivating but realistic statement about where they'll be in 30 days if they execute
+
+Be direct, coach-like, and data-driven. Max 200 words.`;
+  await askClaude(prompt, document.getElementById('ai-tracker-content'), document.getElementById('ai-tracker-box'));
+}
+
+// ─── NAV ─────────────────────────────────────────────────────────────
+function switchTab(t) {
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('panel-'+t).classList.add('active');
+  const navMap = {dashboard:0, leads:1, outreach:2, content:3, offers:4, tracker:5};
+  document.querySelectorAll('.nav-item')[navMap[t]]?.classList.add('active');
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────
+document.getElementById('today-date').textContent = new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+document.getElementById('add-lead-form').style.display='none';
+// Show add lead on button click
+document.querySelector('[onclick*="add-lead-form"]').addEventListener('click',()=>{
+  const f=document.getElementById('add-lead-form');
+  f.style.display = f.style.display==='none'?'block':'none';
+});
+
+renderLeads(); renderOutreach(); renderTemplates(); renderAiIdeas(); renderCustomIdeas();
+renderOffers(); renderKPIs(); renderBuildPlan(); renderWeeklyNotes(); updateDashboard();
+</script>
+</body>
+</html>
