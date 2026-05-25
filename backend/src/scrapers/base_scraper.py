@@ -1,7 +1,9 @@
 import random
 import asyncio
 from playwright.async_api import async_playwright
-from playwright_stealth import stealth_async
+from playwright_stealth import Stealth
+
+_stealth = Stealth()
 
 class BaseScraper:
     def __init__(self, platform_name):
@@ -17,7 +19,7 @@ class BaseScraper:
             user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
         )
         self.page = await self.context.new_page()
-        await stealth_async(self.page)
+        await _stealth.apply_stealth_async(self.page)
 
     async def human_delay(self, min_s=2, max_s=5):
         await asyncio.sleep(random.uniform(min_s, max_s))
