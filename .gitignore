@@ -6,3 +6,4 @@ exports/
 service_account.json
 .venv/
 venv/
+node_modules
