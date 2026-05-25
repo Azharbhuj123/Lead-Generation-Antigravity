@@ -4,6 +4,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from src.config import DATABASE_URL
+from src.utils.workspace_db import WorkspaceMixin
 
 
 def _require_database_url():
@@ -42,11 +43,13 @@ def _row_to_api(row):
     }
 
 
-class Database:
+class Database(WorkspaceMixin):
     def __init__(self):
         _require_database_url()
         self.conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
         self.create_tables()
+        self.create_workspace_tables()
+        self.seed_workspace_if_empty()
 
     def create_tables(self):
         with self.conn.cursor() as cursor:
@@ -125,6 +128,7 @@ class Database:
             )
             row = cursor.fetchone()
         self.conn.commit()
+        self.sync_kpi_leads_count()
         return _row_to_api(row)
 
     def get_all_leads(self):
@@ -177,6 +181,8 @@ class Database:
             )
             row = cursor.fetchone()
         self.conn.commit()
+        if row:
+            self.sync_kpi_leads_count()
         return _row_to_api(row) if row else None
 
     def delete_lead(self, lead_id):
@@ -186,6 +192,8 @@ class Database:
             )
             deleted = cursor.fetchone()
         self.conn.commit()
+        if deleted:
+            self.sync_kpi_leads_count()
         return deleted is not None
 
     def close(self):

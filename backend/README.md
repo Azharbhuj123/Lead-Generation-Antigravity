@@ -1,4 +1,25 @@
-# Lead Generation Antigravity
+# Lead Generation Antigravity — Growth OS v2
+
+Automated pipeline for discovering, scoring, and managing leads, plus a **Growth OS v2** workspace API (dashboard, outreach, offers, KPIs, content) with a **backend AI agent** for all Claude-powered actions.
+
+## v2 API (FastAPI)
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/v2/workspace` | Full app state (leads + workspace tables) |
+| `GET /api/v2/dashboard` | Live metrics, pipeline, priorities, sprint progress |
+| `POST /api/v2/ai/run` | Backend agent (`daily_brief`, `lead_scoring`, `outreach_message`, …) |
+| `POST /api/v2/outreach` | Log outreach (syncs KPIs) |
+| `POST /api/v2/offers` | Add offer |
+| `PATCH /api/v2/kpis/{key}` | Update KPI target/actual |
+| `POST /api/v2/weekly-notes` | Save reflection |
+| `POST /api/v2/content-ideas` | Add idea to bank |
+
+Set `ANTHROPIC_API_KEY` in `backend/.env` (not in the React client).
+
+---
+
+## Scraping pipeline
 
 Automated pipeline for discovering, scoring, deduplicating, and exporting AI and automation project leads from freelance and job platforms.
 

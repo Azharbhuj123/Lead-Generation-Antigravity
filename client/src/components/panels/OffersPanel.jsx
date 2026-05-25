@@ -91,12 +91,12 @@ function OfferCard({ offer, index, onRemove }) {
 }
 
 export default function OffersPanel() {
-  const { state, addOffer, removeOffer, askClaude, leadsLoading } = useApp();
+  const { state, addOffer, removeOffer, runAi, leadsLoading } = useApp();
 
   const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [ai, setAi] = useState({ loading: false, content: '', active: false });
-  const [deleteIndex, setDeleteIndex] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
 
@@ -119,13 +119,13 @@ export default function OffersPanel() {
     setToast({ type, title, message });
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     setFormError(null);
     if (!form.name.trim()) {
       setFormError('Offer name is required.');
       return;
     }
-    addOffer({
+    await addOffer({
       name: form.name.trim(),
       who: form.who.trim() || '—',
       outcome: form.outcome.trim() || '—',
@@ -143,22 +143,9 @@ export default function OffersPanel() {
       return;
     }
     setAi({ loading: true, content: '', active: true });
-    const prompt = `You are a B2B offer positioning expert specialising in health tech. Analyse these offers and give sharp positioning advice.
-
-Offers:
-${state.offers.map((o) => `- ${o.name}: For ${o.who}. Promise: ${o.outcome}. Price: $${o.price} (${o.type})`).join('\n')}
-
-Give:
-1. Which offer is strongest and why (2 sentences)
-2. One specific improvement for the weakest offer
-3. A better outcome statement for the flagship offer (rewrite it)
-4. Pricing opinion — are they leaving money on the table?
-
-Be direct. No generic advice.`;
-
     try {
-      const text = await askClaude(prompt);
-      setAi({ loading: false, content: text, active: true });
+      const result = await runAi('offer_positioning');
+      setAi({ loading: false, content: result.content, active: true });
       showToast('success', 'Analysis ready', 'Review positioning advice below.');
     } catch (e) {
       setAi({
@@ -166,7 +153,7 @@ Be direct. No generic advice.`;
         content: e.message || 'API error.',
         active: true,
       });
-      showToast('error', 'Analysis failed', e.message || 'Check your API key.');
+      showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
     }
   };
 
@@ -299,7 +286,7 @@ Be direct. No generic advice.`;
                   key={o.id ?? i}
                   offer={o}
                   index={i}
-                  onRemove={() => setDeleteIndex(i)}
+                  onRemove={() => setDeleteId(o.id)}
                 />
               ))}
             </div>
@@ -439,17 +426,17 @@ Be direct. No generic advice.`;
       </div>
 
       <ConfirmDialog
-        open={deleteIndex != null}
+        open={deleteId != null}
         title="Remove this offer?"
         message="It will be removed from your offer stack."
         confirmLabel="Remove"
         danger
-        onConfirm={() => {
-          if (deleteIndex != null) removeOffer(deleteIndex);
-          setDeleteIndex(null);
+        onConfirm={async () => {
+          if (deleteId != null) await removeOffer(deleteId);
+          setDeleteId(null);
           showToast('success', 'Removed', 'Offer deleted.');
         }}
-        onCancel={() => setDeleteIndex(null)}
+        onCancel={() => setDeleteId(null)}
       />
     </>
   );

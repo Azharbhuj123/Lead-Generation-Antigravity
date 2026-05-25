@@ -124,10 +124,8 @@ export default function ContentPanel() {
   const {
     state,
     addContentIdea,
-    removeCustomIdea,
-    appendAiIdeas,
-    askClaude,
-    askClaudeJson,
+    removeContentIdeaById,
+    runAi,
     leadsLoading,
   } = useApp();
 
@@ -145,20 +143,19 @@ export default function ContentPanel() {
     active: false,
   });
   const [ideasLoading, setIdeasLoading] = useState(false);
-  const [deleteIndex, setDeleteIndex] = useState(null);
+  const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
 
   const allIdeas = useMemo(
-    () => [
-      ...state.aiIdeas.map((idea, i) => ({ ...idea, source: 'ai', index: i })),
-      ...state.customContent.map((idea, i) => ({
-        ...idea,
-        source: 'custom',
-        index: i,
+    () =>
+      (state.contentIdeas || []).map((idea) => ({
+        text: idea.text,
+        format: idea.format,
+        source: idea.source || 'custom',
+        id: idea.id,
       })),
-    ],
-    [state.aiIdeas, state.customContent]
+    [state.contentIdeas]
   );
 
   const filteredIdeas = useMemo(() => {
@@ -177,16 +174,18 @@ export default function ContentPanel() {
     });
   }, [allIdeas, ideaFilter]);
 
-  const contentStats = useMemo(
-    () => ({
-      aiCount: state.aiIdeas.length,
-      customCount: state.customContent.length,
-      total: state.aiIdeas.length + state.customContent.length,
+  const contentStats = useMemo(() => {
+    const ideas = state.contentIdeas || [];
+    const aiCount = ideas.filter((i) => i.source === 'ai').length;
+    const customCount = ideas.filter((i) => i.source === 'custom').length;
+    return {
+      aiCount,
+      customCount,
+      total: ideas.length,
       published: state.kpis['Content published']?.actual ?? 0,
       target: state.kpis['Content published']?.target ?? 20,
-    }),
-    [state.aiIdeas.length, state.customContent.length, state.kpis]
-  );
+    };
+  }, [state.contentIdeas, state.kpis]);
 
   const publishProgress = Math.min(
     100,
@@ -201,17 +200,13 @@ export default function ContentPanel() {
 
   const generateContent = async (t, f, ton) => {
     setContentAi({ loading: true, content: '', active: true });
-    const prompt = `You are a health tech content expert. Write a full ${f} on this topic: "${t}"
-
-Tone: ${ton}
-Audience: Health business owners, clinic managers, health tech founders in Pakistan
-Format: ${f}
-
-Write the complete, ready-to-publish piece. No preamble, no meta-commentary — just the content itself. Make it engaging, specific, and actionable. For LinkedIn posts, use short punchy paragraphs and a strong hook. For threads, number each tweet. For subject lines, give 5 options.`;
-
     try {
-      const text = await askClaude(prompt);
-      setContentAi({ loading: false, content: text, active: true });
+      const result = await runAi('content_generate', {
+        topic: t,
+        format: f,
+        tone: ton,
+      });
+      setContentAi({ loading: false, content: result.content, active: true });
       showToast('success', 'Content ready', 'Copy it or tweak before publishing.');
     } catch (e) {
       setContentAi({
@@ -219,7 +214,7 @@ Write the complete, ready-to-publish piece. No preamble, no meta-commentary — 
         content: e.message || 'API error.',
         active: true,
       });
-      showToast('error', 'Generation failed', e.message || 'Check your API key.');
+      showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
     }
   };
 
@@ -236,24 +231,20 @@ Write the complete, ready-to-publish piece. No preamble, no meta-commentary — 
   const aiGenerateIdeas = async () => {
     setIdeasLoading(true);
     setFormError(null);
-    const prompt = `You are a content strategist for a health tech growth business in Pakistan. Generate 5 high-performing content ideas that will attract health business owners, clinic managers, and health startup founders.
-
-Format EXACTLY as JSON array (no markdown, no backticks):
-[{"text":"hook/idea","format":"LinkedIn post"},...]
-
-Formats to use: LinkedIn post, Twitter/X thread, Short video, Case study, Newsletter.
-Make each hook specific, punchy, and data-driven or story-driven. No generic advice. Think: what would a health business owner stop scrolling for?`;
-
     try {
-      const ideas = await askClaudeJson(prompt);
-      appendAiIdeas(ideas);
+      const result = await runAi('content_ideas');
+      const ideas = result.content || [];
       showToast(
         'success',
         'Ideas added',
         `${ideas.length} new hooks added to your idea bank.`
       );
-    } catch {
-      showToast('error', 'Could not generate ideas', 'Check your API configuration.');
+    } catch (e) {
+      showToast(
+        'error',
+        'Could not generate ideas',
+        e.message || 'Check backend AI configuration.'
+      );
     } finally {
       setIdeasLoading(false);
     }
@@ -283,13 +274,13 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
     }
   };
 
-  const handleAddCustom = () => {
+  const handleAddCustom = async () => {
     if (!customIdea.trim()) {
       setFormError('Write your idea or hook before adding.');
       return;
     }
     setFormError(null);
-    addContentIdea({
+    await addContentIdea({
       text: customIdea.trim(),
       format: customFormat,
     });
@@ -498,15 +489,11 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
               <div className="content-idea-list">
                 {filteredIdeas.map((idea, i) => (
                   <IdeaCard
-                    key={`${idea.source}-${idea.index}-${i}`}
+                    key={idea.id ?? `${idea.source}-${i}`}
                     idea={idea}
                     index={i}
                     onWrite={() => expandIdea(idea)}
-                    onRemove={
-                      idea.source === 'custom'
-                        ? () => setDeleteIndex(idea.index)
-                        : undefined
-                    }
+                    onRemove={() => setDeleteId(idea.id)}
                   />
                 ))}
               </div>
@@ -588,17 +575,17 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
       </div>
 
       <ConfirmDialog
-        open={deleteIndex != null}
+        open={deleteId != null}
         title="Remove this idea?"
-        message="It will be deleted from your personal idea bank."
+        message="It will be removed from your idea bank."
         confirmLabel="Remove"
         danger
-        onConfirm={() => {
-          if (deleteIndex != null) removeCustomIdea(deleteIndex);
-          setDeleteIndex(null);
+        onConfirm={async () => {
+          if (deleteId != null) await removeContentIdeaById(deleteId);
+          setDeleteId(null);
           showToast('success', 'Removed', 'Idea deleted.');
         }}
-        onCancel={() => setDeleteIndex(null)}
+        onCancel={() => setDeleteId(null)}
       />
     </>
   );

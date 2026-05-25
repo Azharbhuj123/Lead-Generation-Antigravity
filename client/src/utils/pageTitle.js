@@ -1,4 +1,5 @@
-export const APP_NAME = 'Growth OS';
+export const APP_VERSION = '2.0.0';
+export const APP_NAME = 'Growth OS v2';
 
 export const TAB_PAGE_TITLES = {
   dashboard: 'Command Center',

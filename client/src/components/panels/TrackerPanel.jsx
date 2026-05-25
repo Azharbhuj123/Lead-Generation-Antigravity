@@ -107,7 +107,7 @@ export default function TrackerPanel() {
     buildPlan,
     updateKpi,
     saveWeeklyNote,
-    askClaude,
+    runAi,
     leadsLoading,
   } = useApp();
 
@@ -162,23 +162,23 @@ export default function TrackerPanel() {
     setToast({ type, title, message });
   };
 
-  const handleUpdateKpi = () => {
+  const handleUpdateKpi = async () => {
     setFormError(null);
     if (kpiTarget === '' && kpiActual === '') {
       setFormError('Enter a target and/or actual value to update.');
       return;
     }
-    updateKpi(kpiSel, kpiTarget, kpiActual);
+    await updateKpi(kpiSel, kpiTarget, kpiActual);
     showToast('success', 'KPI updated', `${kpiSel} saved.`);
   };
 
-  const handleSaveNote = () => {
+  const handleSaveNote = async () => {
     if (!noteInput.trim()) {
       setFormError('Write a short reflection before saving.');
       return;
     }
     setFormError(null);
-    saveWeeklyNote(noteInput.trim());
+    await saveWeeklyNote(noteInput.trim());
     setNoteInput('');
     showToast('success', 'Note saved', 'Added to your weekly reflection log.');
   };
@@ -187,29 +187,13 @@ export default function TrackerPanel() {
     setFormError(null);
     const note =
       noteInput.trim() || state.weeklyNotes.slice(-1)[0]?.text || '';
-    const kpiSummary = Object.entries(state.kpis)
-      .map(([k, v]) => `${k}: ${v.actual}/${v.target}`)
-      .join(', ');
 
     setAi({ loading: true, content: '', active: true });
-    const prompt = `You are a growth coach for a health tech founder. Analyse this week's performance and give a sharp, actionable coaching note.
-
-KPIs this week: ${kpiSummary}
-Leads in pipeline: ${state.leads.length} (${hotLeadCount} hot)
-Outreach sent: ${state.outreach.length}, reply rate: ${stats.replyRate}%
-Founder's reflection: ${note || 'Not provided'}
-
-Give:
-1. What's working (be specific, 2 sentences)
-2. The single biggest bottleneck right now
-3. The #1 priority for next week (one clear action)
-4. A motivating but realistic statement about where they'll be in 30 days if they execute
-
-Be direct, coach-like, and data-driven. Max 200 words.`;
-
     try {
-      const text = await askClaude(prompt);
-      setAi({ loading: false, content: text, active: true });
+      const result = await runAi('weekly_analysis', {
+        reflection: note || undefined,
+      });
+      setAi({ loading: false, content: result.content, active: true });
       showToast('success', 'Analysis ready', 'Review your coaching note below.');
     } catch (e) {
       setAi({
@@ -217,7 +201,7 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
         content: e.message || 'API error.',
         active: true,
       });
-      showToast('error', 'Analysis failed', e.message || 'Check your API key.');
+      showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
     }
   };
 

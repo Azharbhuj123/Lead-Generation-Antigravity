@@ -27,7 +27,7 @@ export default function Sidebar({
           </div>
           <div className="logo-copy">
             <div className="logo-text">Growth OS</div>
-            <div className="logo-sub">HealthTech workspace</div>
+            <div className="logo-sub">v2 · HealthTech workspace</div>
           </div>
         </div>
       </div>

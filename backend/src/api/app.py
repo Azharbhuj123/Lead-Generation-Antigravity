@@ -7,7 +7,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from src.config import CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWORDS
+from src.api.v2 import router as v2_router
+from src.config import APP_VERSION, CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWORDS
 from src.utils.database import Database
 from src.workflow import check_scraper_dependencies, run_workflow
 
@@ -29,7 +30,8 @@ async def lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="Lead Generation API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Growth OS API", version=APP_VERSION, lifespan=lifespan)
+app.include_router(v2_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -147,11 +149,15 @@ async def _run_scrape_job(max_keywords: int):
 
 @app.get("/api/health")
 def health():
+    from src.agent.client import ai_configured
+
     dep_error = check_scraper_dependencies()
     return {
         "status": "ok",
+        "version": APP_VERSION,
         "scraper_ready": dep_error is None,
         "scraper_hint": dep_error,
+        "ai_ready": ai_configured(),
     }
 
 

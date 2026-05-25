@@ -39,7 +39,7 @@ export default function LeadsPanel() {
     editLead,
     advanceLead,
     removeLead,
-    askClaude,
+    runAi,
     leadsLoading,
     leadsError,
     scraperRunning,
@@ -266,20 +266,13 @@ export default function LeadsPanel() {
       return;
     }
     setAi({ loading: true, content: '', active: true });
-    const prompt = `You are a B2B health tech sales advisor. Score and prioritise these leads for a health tech founder in Pakistan. For each lead, give a score 1-10 and one specific action to take.
-
-Leads:
-${active.map((l) => `- ${l.name} (${l.role}) | Stage: ${l.stage} | Value: $${l.value} | Platform: ${l.platform || 'manual'} | AI score: ${l.ai_score || 0} | Notes: ${l.notes || 'none'}`).join('\n')}
-
-Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentence overall recommendation.`;
-
     try {
-      const text = await askClaude(prompt);
-      setAi({ loading: false, content: text, active: true });
+      const result = await runAi('lead_scoring');
+      setAi({ loading: false, content: result.content, active: true });
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'AI scoring unavailable. Check your API key.',
+        content: e.message || 'AI scoring unavailable. Check backend ANTHROPIC_API_KEY.',
         active: true,
       });
     }

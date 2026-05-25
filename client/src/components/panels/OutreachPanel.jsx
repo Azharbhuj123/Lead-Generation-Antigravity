@@ -79,7 +79,7 @@ function OutreachCardHeader({ icon, title, hint, action }) {
 }
 
 export default function OutreachPanel() {
-  const { state, stats, addOutreach, removeOutreach, askClaude, leadsLoading } =
+  const { state, stats, addOutreach, removeOutreach, runAi, leadsLoading } =
     useApp();
 
   const [writer, setWriter] = useState({
@@ -155,20 +155,9 @@ export default function OutreachPanel() {
     }
     setAi({ loading: true, content: '', active: true });
     const { name, pain, channel } = writer;
-    const prompt = `You are a B2B health tech growth expert. Write a ${channel} message for this prospect.
-
-Prospect: ${name}
-Their situation / pain: ${pain}
-Channel: ${channel}
-My business: A health tech growth consultancy helping clinics, health startups, and wellness businesses in Pakistan grow faster.
-
-Rules: Be specific, not generic. Show you understand their world. Include a clear, low-friction CTA. Keep it short (max 120 words for DMs, 200 for emails). Sound like a smart founder, not a salesperson.
-
-${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
-
     try {
-      const text = await askClaude(prompt);
-      setAi({ loading: false, content: text, active: true });
+      const result = await runAi('outreach_message', { name, pain, channel });
+      setAi({ loading: false, content: result.content, active: true });
       showToast('success', 'Message ready', 'Copy it or log your send below.');
     } catch (e) {
       setAi({
@@ -176,7 +165,7 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
         content: e.message || 'API error.',
         active: true,
       });
-      showToast('error', 'Generation failed', e.message || 'Check your API key.');
+      showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
     }
   };
 
@@ -190,13 +179,13 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
     }
   };
 
-  const handleLog = () => {
+  const handleLog = async () => {
     if (!log.name.trim()) {
       setFormError('Enter a contact name to log outreach.');
       return;
     }
     setFormError(null);
-    addOutreach(log);
+    await addOutreach(log);
     setLog({ name: '', channel: 'Email', status: 'Sent', note: '' });
     showToast('success', 'Logged', `Outreach to ${log.name} saved.`);
   };
