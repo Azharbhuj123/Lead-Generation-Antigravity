@@ -1,4 +1,5 @@
 import Badge from '../Badge';
+import IconButton from '../ui/IconButton';
 import { formatValue, getStageBadgeClass } from '../../utils/helpers';
 
 function leadInitials(name) {
@@ -59,29 +60,20 @@ export default function LeadCard({ lead, onView, onEdit, onAdvance, onDelete }) 
         <span className="lead-card-value">{formatValue(lead.value)}</span>
       </div>
 
-      <div className="lead-card-actions">
-        <button type="button" className="btn btn-sm" onClick={onView} title="View details">
-          View
-        </button>
-        <button type="button" className="btn btn-sm" onClick={onEdit} title="Edit lead">
-          Edit
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-icon"
+      <div className="lead-card-actions" role="group" aria-label={`Actions for ${lead.name}`}>
+        <IconButton icon="eye" label="View details" onClick={onView} />
+        <IconButton icon="pencil" label="Edit lead" onClick={onEdit} />
+        <IconButton
+          icon="chevron-right"
+          label="Advance to next stage"
           onClick={onAdvance}
-          title="Advance to next stage"
-        >
-          →
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-danger"
+        />
+        <IconButton
+          icon="trash"
+          label="Delete lead"
           onClick={onDelete}
-          title="Delete lead"
-        >
-          ✕
-        </button>
+          variant="btn-danger"
+        />
       </div>
     </article>
   );

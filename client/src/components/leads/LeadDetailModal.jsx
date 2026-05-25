@@ -1,4 +1,6 @@
 import Badge from '../Badge';
+import Icon from '../ui/Icon';
+import IconButton from '../ui/IconButton';
 import { formatTimestamp, formatValue, getStageBadgeClass } from '../../utils/helpers';
 
 function DetailRow({ label, children }) {
@@ -45,14 +47,7 @@ export default function LeadDetailModal({ lead, onClose, onEdit, onDelete }) {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="btn btn-sm modal-close"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            ✕
-          </button>
+          <IconButton icon="x" label="Close" onClick={onClose} />
         </div>
 
         <div className="modal-body">
@@ -87,7 +82,8 @@ export default function LeadDetailModal({ lead, onClose, onEdit, onDelete }) {
                   rel="noopener noreferrer"
                   className="lead-detail-link"
                 >
-                  Open listing ↗
+                  Open listing
+                  <Icon name="external-link" size={14} className="icon-inline" />
                 </a>
               </DetailRow>
             ) : (
@@ -97,10 +93,20 @@ export default function LeadDetailModal({ lead, onClose, onEdit, onDelete }) {
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-danger" onClick={() => onDelete(lead)}>
+          <button
+            type="button"
+            className="btn btn-danger btn-with-icon"
+            onClick={() => onDelete(lead)}
+          >
+            <Icon name="trash" size={16} />
             Delete
           </button>
-          <button type="button" className="btn btn-accent" onClick={() => onEdit(lead)}>
+          <button
+            type="button"
+            className="btn btn-accent btn-with-icon"
+            onClick={() => onEdit(lead)}
+          >
+            <Icon name="pencil" size={16} />
             Edit lead
           </button>
         </div>

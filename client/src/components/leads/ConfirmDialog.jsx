@@ -1,3 +1,5 @@
+import Icon from '../ui/Icon';
+
 export default function ConfirmDialog({
   open,
   title,
@@ -31,9 +33,10 @@ export default function ConfirmDialog({
           </button>
           <button
             type="button"
-            className={`btn ${danger ? 'btn-danger' : 'btn-accent'}`}
+            className={`btn btn-with-icon ${danger ? 'btn-danger' : 'btn-accent'}`}
             onClick={onConfirm}
           >
+            {danger && <Icon name="trash" size={16} />}
             {confirmLabel}
           </button>
         </div>

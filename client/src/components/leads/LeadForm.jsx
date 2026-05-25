@@ -1,5 +1,13 @@
+import CustomSelect from '../ui/CustomSelect';
 import Spinner from '../ui/Spinner';
 import { LEAD_STAGES } from '../../utils/leadForm';
+
+const URGENCY_OPTIONS = [
+  { value: 'Normal', label: 'Normal' },
+  { value: 'High', label: 'High' },
+];
+
+const STAGE_OPTIONS = LEAD_STAGES.map((s) => ({ value: s, label: s }));
 
 function FormSection({ title, children }) {
   return (
@@ -18,16 +26,19 @@ export default function LeadForm({
   onCancel,
   submitLabel = 'Save',
   saving = false,
+  embedded = false,
 }) {
   const set = (key) => (e) =>
     onChange((f) => ({ ...f, [key]: e.target.value }));
 
-  return (
-    <div className="card lead-form-card">
-      <div className="lead-form-header">
-        <div className="card-title">{title}</div>
-        {saving && <Spinner size="sm" label="Saving…" />}
-      </div>
+  const formContent = (
+    <>
+      {!embedded && title && (
+        <div className="lead-form-header">
+          <div className="card-title">{title}</div>
+          {saving && <Spinner size="sm" label="Saving…" />}
+        </div>
+      )}
 
       <fieldset className="lead-form-fieldset" disabled={saving}>
         <FormSection title="Contact">
@@ -77,14 +88,13 @@ export default function LeadForm({
         <FormSection title="Pipeline">
           <div className="form-row">
             <div className="form-field">
-              <span className="label">Stage</span>
-              <select className="input" value={form.stage} onChange={set('stage')}>
-                {LEAD_STAGES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                label="Stage"
+                value={form.stage}
+                onChange={(val) => onChange((f) => ({ ...f, stage: val }))}
+                options={STAGE_OPTIONS}
+                disabled={saving}
+              />
             </div>
             <div className="form-field">
               <span className="label">Deal value ($)</span>
@@ -133,11 +143,13 @@ export default function LeadForm({
               />
             </div>
             <div className="form-field">
-              <span className="label">Urgency</span>
-              <select className="input" value={form.urgency} onChange={set('urgency')}>
-                <option value="Normal">Normal</option>
-                <option value="High">High</option>
-              </select>
+              <CustomSelect
+                label="Urgency"
+                value={form.urgency}
+                onChange={(val) => onChange((f) => ({ ...f, urgency: val }))}
+                options={URGENCY_OPTIONS}
+                disabled={saving}
+              />
             </div>
             <div className="form-field-wide">
               <span className="label">Source URL</span>
@@ -206,6 +218,12 @@ export default function LeadForm({
           {saving ? 'Saving…' : submitLabel}
         </button>
       </div>
-    </div>
+    </>
   );
+
+  if (embedded) {
+    return <div className="lead-form-embedded">{formContent}</div>;
+  }
+
+  return <div className="card lead-form-card">{formContent}</div>;
 }

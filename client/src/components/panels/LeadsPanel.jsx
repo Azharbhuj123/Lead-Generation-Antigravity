@@ -4,10 +4,12 @@ import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
 import LeadSkeletonList from '../ui/LeadSkeletonList';
 import Spinner from '../ui/Spinner';
+import CustomSelect from '../ui/CustomSelect';
+import Icon from '../ui/Icon';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import LeadCard from '../leads/LeadCard';
 import LeadDetailModal from '../leads/LeadDetailModal';
-import LeadForm from '../leads/LeadForm';
+import LeadFormModal from '../leads/LeadFormModal';
 import LeadsStatsBar from '../leads/LeadsStatsBar';
 import { useApp } from '../../context/AppContext';
 import {
@@ -79,6 +81,28 @@ export default function LeadsPanel() {
     stageFilter !== 'All' ||
     platformFilter !== 'All' ||
     sort !== 'newest';
+
+  const stageOptions = useMemo(
+    () => [
+      { value: 'All', label: 'All stages' },
+      ...LEAD_STAGES.map((s) => ({ value: s, label: s })),
+    ],
+    []
+  );
+
+  const platformOptions = useMemo(
+    () =>
+      platforms.map((p) => ({
+        value: p,
+        label: p === 'All' ? 'All platforms' : p,
+      })),
+    [platforms]
+  );
+
+  const sortOptions = useMemo(
+    () => SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+    []
+  );
 
   const showToast = (type, message, title) => {
     setToast({ type, message, title });
@@ -312,44 +336,46 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
         <div className="leads-page-actions topbar-actions">
           <button
             type="button"
-            className="btn"
+            className="btn btn-with-icon"
             onClick={handleRefresh}
             disabled={listBusy}
           >
             {refreshing ? (
-              <>
-                <span className="btn-spinner" aria-hidden="true" />
-                Refreshing
-              </>
+              <span className="btn-spinner" aria-hidden="true" />
             ) : (
-              '↻ Refresh'
+              <Icon name="refresh" size={16} />
             )}
+            {refreshing ? 'Refreshing' : 'Refresh'}
           </button>
           <button
             type="button"
-            className="btn btn-ai"
+            className="btn btn-ai btn-with-icon"
             onClick={handleScrape}
             disabled={scraperRunning || leadsLoading}
           >
             {scraperRunning ? (
-              <>
-                <span className="btn-spinner" aria-hidden="true" />
-                Scraping…
-              </>
+              <span className="btn-spinner" aria-hidden="true" />
             ) : (
-              '🔍 Fetch leads'
+              <Icon name="globe" size={16} />
             )}
+            {scraperRunning ? 'Scraping…' : 'Fetch leads'}
           </button>
           <button
             type="button"
-            className="btn btn-ai"
+            className="btn btn-ai btn-with-icon"
             onClick={aiScoreLeads}
             disabled={leadsLoading || !state.leads.length}
           >
-            🧠 AI score
+            <Icon name="sparkles" size={16} />
+            AI score
           </button>
-          <button type="button" className="btn btn-accent" onClick={openCreate}>
-            + Add lead
+          <button
+            type="button"
+            className="btn btn-accent btn-with-icon"
+            onClick={openCreate}
+          >
+            <Icon name="plus" size={16} />
+            Add lead
           </button>
         </div>
       </header>
@@ -392,36 +418,10 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
           loading={leadsLoading}
         />
 
-        {panelMode === 'create' && (
-          <LeadForm
-            title="Create lead"
-            form={createForm}
-            onChange={setCreateForm}
-            onSubmit={handleCreate}
-            onCancel={closePanels}
-            submitLabel="Create lead"
-            saving={saving}
-          />
-        )}
-
-        {panelMode === 'edit' && (
-          <LeadForm
-            title="Edit lead"
-            form={editForm}
-            onChange={setEditForm}
-            onSubmit={handleUpdate}
-            onCancel={closePanels}
-            submitLabel="Save changes"
-            saving={saving}
-          />
-        )}
-
         <section className="card leads-list-card">
           <div className="leads-toolbar">
             <div className="leads-search-wrap">
-              <span className="leads-search-icon" aria-hidden="true">
-                ⌕
-              </span>
+              <Icon name="search" size={16} className="leads-search-icon" />
               <input
                 className="input leads-search"
                 placeholder="Search name, notes, platform…"
@@ -431,46 +431,30 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
                 disabled={leadsLoading}
               />
             </div>
-            <select
-              className="input leads-filter"
+            <CustomSelect
+              className="leads-filter-select"
+              size="sm"
               value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              aria-label="Filter by stage"
+              onChange={setStageFilter}
+              options={stageOptions}
               disabled={leadsLoading}
-            >
-              <option value="All">All stages</option>
-              {LEAD_STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-            <select
-              className="input leads-filter"
+            />
+            <CustomSelect
+              className="leads-filter-select"
+              size="sm"
               value={platformFilter}
-              onChange={(e) => setPlatformFilter(e.target.value)}
-              aria-label="Filter by platform"
+              onChange={setPlatformFilter}
+              options={platformOptions}
               disabled={leadsLoading}
-            >
-              {platforms.map((p) => (
-                <option key={p} value={p}>
-                  {p === 'All' ? 'All platforms' : p}
-                </option>
-              ))}
-            </select>
-            <select
-              className="input leads-filter"
+            />
+            <CustomSelect
+              className="leads-filter-select"
+              size="sm"
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
-              aria-label="Sort leads"
+              onChange={setSort}
+              options={sortOptions}
               disabled={leadsLoading}
-            >
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+            />
             {hasActiveFilters && (
               <button
                 type="button"
@@ -501,6 +485,30 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
           active={ai.active}
         />
       </div>
+
+      <LeadFormModal
+        open={panelMode === 'create'}
+        title="Create lead"
+        subtitle="Add a manual prospect to your pipeline"
+        form={createForm}
+        onChange={setCreateForm}
+        onSubmit={handleCreate}
+        onClose={closePanels}
+        submitLabel="Create lead"
+        saving={saving}
+      />
+
+      <LeadFormModal
+        open={panelMode === 'edit'}
+        title="Edit lead"
+        subtitle={editForm.name ? `Updating ${editForm.name}` : 'Update lead details'}
+        form={editForm}
+        onChange={setEditForm}
+        onSubmit={handleUpdate}
+        onClose={closePanels}
+        submitLabel="Save changes"
+        saving={saving}
+      />
 
       {panelMode === 'view' && viewLead && (
         <LeadDetailModal
