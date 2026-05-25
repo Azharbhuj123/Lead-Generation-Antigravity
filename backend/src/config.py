@@ -47,8 +47,18 @@ CHANNELS = ["Gmail", "Telegram", "Slack"]
 
 # Platforms
 PLATFORMS = [
-    "Bark", "Upwork", "Freelancer", "PeoplePerHour", "LinkedIn Jobs", 
-    "Guru", "Wellfound", "RemoteOK", "Indeed"
+    "RemoteOK",
+    "Remotive",
+    "Arbeitnow",
+    "Jobicy",
+    "Bark",
+    "Upwork",
+    "Freelancer",
+    "PeoplePerHour",
+    "LinkedIn Jobs",
+    "Guru",
+    "Wellfound",
+    "Indeed",
 ]
 
 # Output Files

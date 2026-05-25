@@ -2,54 +2,23 @@
 
 from __future__ import annotations
 
-import asyncio
-import datetime
 from typing import Any
 
-import requests
-
-from src.utils.lead_processor import LeadProcessor
+from src.scrapers.api_scraper_base import ApiJobScraper
 
 _API_URL = "https://remoteok.com/api"
-_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
-    )
-}
 
 
-class RemoteOKApiScraper:
+class RemoteOKApiScraper(ApiJobScraper):
     """Fetches RemoteOK listings without a browser."""
 
     platform_name = "RemoteOK"
-    needs_browser = False
-
-    def __init__(self):
-        self.browser = None
-
-    async def init_browser(self, headless=True):
-        return None
-
-    async def close(self):
-        return None
-
-    async def scrape(self, keyword: str) -> list[dict[str, Any]]:
-        return await asyncio.to_thread(self._scrape_sync, keyword)
 
     def _scrape_sync(self, keyword: str) -> list[dict[str, Any]]:
         leads: list[dict[str, Any]] = []
-        kw = keyword.lower().strip()
         print(f"[{self.platform_name}] API search for: {keyword}")
 
-        try:
-            res = requests.get(_API_URL, headers=_HEADERS, timeout=45)
-            res.raise_for_status()
-            payload = res.json()
-        except requests.RequestException as e:
-            print(f"[{self.platform_name}] API error: {e}")
-            return leads
-
+        payload = self._get_json(_API_URL)
         if not isinstance(payload, list) or len(payload) < 2:
             return leads
 
@@ -59,12 +28,11 @@ class RemoteOKApiScraper:
 
             title = str(row.get("position") or "").strip()
             company = str(row.get("company") or "").strip()
-            tags = row.get("tags") or []
-            if isinstance(tags, str):
-                tags = [t.strip() for t in tags.split(",") if t.strip()]
-            tag_text = " ".join(str(t) for t in tags)
-            haystack = f"{title} {company} {tag_text}".lower()
-            if kw and kw not in haystack:
+            tags = self._normalize_tags(row.get("tags"))
+            tag_text = ", ".join(tags)
+            description = f"{tag_text} {title}".strip()
+
+            if not self._matches_keyword(keyword, title, company, tag_text):
                 continue
 
             slug = str(row.get("slug") or "").strip()
@@ -74,24 +42,15 @@ class RemoteOKApiScraper:
             if url and not url.startswith("http"):
                 url = f"https://remoteok.com{url}"
 
-            description = f"{tag_text} {title}".strip()
-            job_data = {
-                "date_added": datetime.date.today().isoformat(),
-                "platform": self.platform_name,
-                "title": title,
-                "company": company,
-                "description": description,
-                "url": url,
-                "budget_value": 0,
-                "skills": ", ".join(str(t) for t in tags),
-            }
-
-            if LeadProcessor.filter_lead(job_data):
-                score = LeadProcessor.calculate_score(job_data)
-                job_data["ai_score"] = score
-                job_data["category"] = LeadProcessor.get_category(score)
-                job_data["urgency"] = LeadProcessor.determine_urgency(job_data)
-                leads.append(job_data)
+            lead = self._build_lead(
+                title=title,
+                company=company,
+                description=description,
+                url=url,
+                skills=tag_text,
+            )
+            if lead:
+                leads.append(lead)
 
         print(f"[{self.platform_name}] Matched {len(leads)} leads for '{keyword}'")
         return leads

@@ -7,8 +7,7 @@ import pandas as pd
 
 from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX, SCRAPE_UI_MAX_KEYWORDS
 from src.integrations.notifier import Notifier
-from src.scrapers.bark_scraper import BarkScraper
-from src.scrapers.remoteok_api_scraper import RemoteOKApiScraper
+from src.scrapers.registry import get_scrapers, scrape_platforms_label
 from src.utils.async_runner import ensure_windows_proactor_policy
 from src.utils.database import Database
 
@@ -16,7 +15,12 @@ ensure_windows_proactor_policy()
 
 
 def check_scraper_dependencies():
-    """Return an error message if Playwright is not available."""
+    """Return an error if Playwright is required but missing."""
+    needs_browser = any(
+        getattr(s, "needs_browser", True) for s in get_scrapers()
+    )
+    if not needs_browser:
+        return None
     try:
         import playwright  # noqa: F401
     except ImportError:
@@ -62,10 +66,8 @@ async def run_workflow(
 
     runtime = db.get_runtime_settings()
 
-    scrapers = [
-        RemoteOKApiScraper(),
-        BarkScraper(),
-    ]
+    scrapers = get_scrapers()
+    platforms_label = scrape_platforms_label()
 
     all_new_leads = []
     pending_saved = []
@@ -167,6 +169,7 @@ async def run_workflow(
         "keywords_used": len(search_terms),
         "keywords": search_terms,
         "platforms": [s.platform_name for s in scrapers],
+        "platforms_label": platforms_label,
         "errors": errors,
         "started_at": started.isoformat(),
         "finished_at": finished.isoformat(),

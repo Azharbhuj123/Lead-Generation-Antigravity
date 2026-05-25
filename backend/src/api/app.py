@@ -18,6 +18,7 @@ from src.config import APP_VERSION, CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWOR
 from src.utils.database import Database
 from src.utils.tenancy_db import bootstrap_tenancy_schema
 from src.utils.async_runner import ensure_windows_proactor_policy, run_playwright_workflow
+from src.scrapers.registry import scrape_platforms_label
 from src.workflow import check_scraper_dependencies, run_workflow
 
 if sys.platform == "win32":
@@ -143,7 +144,7 @@ def _build_scrape_status(
     if message is None:
         if running:
             kw = result.get("keywords_used") or default_kw
-            message = f"Scraping RemoteOK & Bark ({kw} keywords each)…"
+            message = f"Scraping {scrape_platforms_label()} ({kw} keywords each)…"
         elif state.get("last_error"):
             message = f"Scrape failed: {state['last_error']}"
         elif result:
@@ -382,11 +383,14 @@ async def trigger_scrape(
                 "scrape_ui_max_keywords", SCRAPE_UI_MAX_KEYWORDS
             )
         kw_label = "all" if limit <= 0 else str(limit)
-        msg = f"Scraper started — searching {kw_label} keywords on RemoteOK & Bark."
+        msg = (
+            f"Scraper started — searching {kw_label} keywords on "
+            f"{scrape_platforms_label()}."
+        )
     else:
         kw_label = str(len(kw_list))
         msg = (
-            f"Scraper started — {kw_label} keyword(s) on RemoteOK & Bark. "
+            f"Scraper started — {kw_label} keyword(s) on {scrape_platforms_label()}. "
             "Results will appear as pending for your approval."
         )
 
