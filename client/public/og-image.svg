@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="HealthTech Growth OS">
+  <rect width="1200" height="630" fill="#0a0c0f"/>
+  <rect x="80" y="80" width="1040" height="470" rx="24" fill="#111419" stroke="rgba(255,255,255,0.08)"/>
+  <rect x="120" y="140" width="48" height="48" rx="12" fill="#00e5a0"/>
+  <text x="184" y="172" fill="#e8edf2" font-family="system-ui,sans-serif" font-size="36" font-weight="600">HealthTech Growth OS</text>
+  <text x="184" y="210" fill="#7a8794" font-family="ui-monospace,monospace" font-size="20">Lead pipeline · Outreach · AI content · KPIs</text>
+  <rect x="120" y="280" width="220" height="120" rx="16" fill="#181d24" stroke="rgba(0,229,160,0.25)"/>
+  <rect x="360" y="280" width="220" height="120" rx="16" fill="#181d24" stroke="rgba(0,102,255,0.25)"/>
+  <rect x="600" y="280" width="220" height="120" rx="16" fill="#181d24" stroke="rgba(255,255,255,0.1)"/>
+  <rect x="840" y="280" width="200" height="120" rx="16" fill="#181d24" stroke="rgba(0,229,160,0.25)"/>
+  <text x="140" y="340" fill="#7a8794" font-family="ui-monospace,monospace" font-size="14">LEADS</text>
+  <text x="140" y="380" fill="#00e5a0" font-family="system-ui,sans-serif" font-size="40" font-weight="600"></text>
+</svg>
