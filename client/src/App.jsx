@@ -9,6 +9,7 @@ import ContentPanel from './components/panels/ContentPanel';
 import OffersPanel from './components/panels/OffersPanel';
 import TrackerPanel from './components/panels/TrackerPanel';
 import { AppProvider, useApp } from './context/AppContext';
+import { setDocumentTitle } from './utils/pageTitle';
 
 const PANELS = {
   dashboard: DashboardPanel,
@@ -28,6 +29,10 @@ function AppShell() {
   useEffect(() => {
     closeMenu();
   }, [activeTab, closeMenu]);
+
+  useEffect(() => {
+    setDocumentTitle(activeTab);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
