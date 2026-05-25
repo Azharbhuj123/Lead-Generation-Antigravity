@@ -5,7 +5,7 @@ from psycopg2.extras import RealDictCursor
 
 from src.config import validate_database_url
 from src.utils.settings_db import SettingsMixin
-from src.utils.tenancy_db import ensure_tenancy_schema
+from src.utils.tenancy_db import bootstrap_tenancy_schema
 from src.utils.workspace_db import WorkspaceMixin
 
 
@@ -68,7 +68,7 @@ class Database(SettingsMixin, WorkspaceMixin):
                     "not the @host placeholder from .env.example."
                 ) from e
             raise RuntimeError(f"PostgreSQL connection failed: {hint}") from e
-        ensure_tenancy_schema(self.conn)
+        bootstrap_tenancy_schema()
         self.workspace_id = int(workspace_id)
         self.create_tables()
         self.create_workspace_tables()
@@ -81,8 +81,8 @@ class Database(SettingsMixin, WorkspaceMixin):
     def purge_all_deleted_leads(cls) -> int:
         """Purge soft-deleted leads older than 24h (all workspaces)."""
         dsn = validate_database_url()
+        bootstrap_tenancy_schema()
         conn = psycopg2.connect(dsn, cursor_factory=RealDictCursor)
-        ensure_tenancy_schema(conn)
         cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
         with conn.cursor() as cursor:
             cursor.execute(

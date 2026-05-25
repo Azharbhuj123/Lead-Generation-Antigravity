@@ -6,7 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from src.auth.security import decode_access_token
 from src.config import validate_database_url
 from src.utils.database import Database
-from src.utils.tenancy_db import TenancyDB, ensure_tenancy_schema
+from src.utils.tenancy_db import TenancyDB
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -15,11 +15,9 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 def _tenancy_conn():
-    conn = psycopg2.connect(
+    return psycopg2.connect(
         validate_database_url(), cursor_factory=RealDictCursor
     )
-    ensure_tenancy_schema(conn)
-    return conn
 
 
 def get_current_user(

@@ -7,7 +7,7 @@ from src.auth.dependencies import get_current_user, get_workspace_id
 from src.auth.security import create_access_token
 from src.config import APP_VERSION
 from src.utils.database import Database
-from src.utils.tenancy_db import ROLE_ADMIN, ROLE_OWNER, TenancyDB, ensure_tenancy_schema
+from src.utils.tenancy_db import ROLE_ADMIN, ROLE_OWNER, TenancyDB
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -21,7 +21,6 @@ def _tenancy():
     conn = psycopg2.connect(
         validate_database_url(), cursor_factory=RealDictCursor
     )
-    ensure_tenancy_schema(conn)
     return conn, TenancyDB(conn)
 
 

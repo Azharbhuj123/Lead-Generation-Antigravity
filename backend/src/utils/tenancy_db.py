@@ -3,10 +3,41 @@
 from __future__ import annotations
 
 import re
+import threading
 
+import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from src.auth.security import generate_invite_code, hash_password
+from src.config import validate_database_url
+
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY = False
+_ADVISORY_LOCK_KEY = 91524001
+
+
+def bootstrap_tenancy_schema() -> None:
+    """Run tenancy DDL once per process (startup). Avoids per-request deadlocks."""
+    global _SCHEMA_READY
+    if _SCHEMA_READY:
+        return
+    with _SCHEMA_LOCK:
+        if _SCHEMA_READY:
+            return
+        conn = psycopg2.connect(validate_database_url())
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_lock(%s)", (_ADVISORY_LOCK_KEY,))
+            try:
+                ensure_tenancy_schema(conn)
+            finally:
+                with conn.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT pg_advisory_unlock(%s)", (_ADVISORY_LOCK_KEY,)
+                    )
+            _SCHEMA_READY = True
+        finally:
+            conn.close()
 
 ROLE_OWNER = "owner"
 ROLE_ADMIN = "admin"
@@ -97,6 +128,44 @@ def ensure_tenancy_schema(conn) -> None:
     _migrate_tenant_primary_keys(conn)
 
 
+def _row_bool(row, key: str) -> bool:
+    if isinstance(row, dict):
+        return bool(row.get(key))
+    return bool(row[0])
+
+
+def _table_workspace_pk_ready(cursor, table: str) -> bool:
+    """True when composite (workspace_id, key) PK exists and workspace_id is NOT NULL."""
+    cursor.execute(
+        """
+        SELECT EXISTS (
+          SELECT 1
+          FROM pg_constraint c
+          JOIN pg_class t ON t.oid = c.conrelid
+          WHERE t.relname = %s
+            AND c.contype = 'p'
+            AND (
+              SELECT array_agg(a.attname ORDER BY array_position(c.conkey, a.attnum))
+              FROM pg_attribute a
+              WHERE a.attrelid = t.oid AND a.attnum = ANY(c.conkey)
+            ) = ARRAY['workspace_id', 'key']::name[]
+        ) AS composite_pk,
+        (
+          SELECT is_nullable
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = %s
+            AND column_name = 'workspace_id'
+        ) AS ws_nullable
+        """,
+        (table, table),
+    )
+    row = cursor.fetchone()
+    if isinstance(row, dict):
+        return bool(row.get("composite_pk")) and row.get("ws_nullable") == "NO"
+    return bool(row[0]) and row[1] == "NO"
+
+
 def _migrate_tenant_primary_keys(conn) -> None:
     """Move kpi_metrics / app_settings from global key PK to (workspace_id, key)."""
     with conn.cursor() as cursor:
@@ -104,6 +173,9 @@ def _migrate_tenant_primary_keys(conn) -> None:
             ("kpi_metrics", "kpi_metrics_pkey"),
             ("app_settings", "app_settings_pkey"),
         ):
+            if _table_workspace_pk_ready(cursor, table):
+                continue
+
             cursor.execute(
                 """
                 SELECT EXISTS (
@@ -120,8 +192,7 @@ def _migrate_tenant_primary_keys(conn) -> None:
                 """,
                 (table, pkey_name),
             )
-            row = cursor.fetchone()
-            legacy_pk = row["legacy_pk"] if isinstance(row, dict) else row[0]
+            legacy_pk = _row_bool(cursor.fetchone(), "legacy_pk")
 
             if legacy_pk:
                 cursor.execute(
@@ -137,9 +208,25 @@ def _migrate_tenant_primary_keys(conn) -> None:
                 WHERE workspace_id IS NULL
                 """
             )
+
             cursor.execute(
-                f"ALTER TABLE {table} ALTER COLUMN workspace_id SET NOT NULL"
+                """
+                SELECT is_nullable
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = %s
+                  AND column_name = 'workspace_id'
+                """,
+                (table,),
             )
+            row = cursor.fetchone()
+            nullable = (
+                row["is_nullable"] if isinstance(row, dict) else row[0]
+            )
+            if nullable == "YES":
+                cursor.execute(
+                    f"ALTER TABLE {table} ALTER COLUMN workspace_id SET NOT NULL"
+                )
 
             cursor.execute(
                 """
@@ -151,8 +238,7 @@ def _migrate_tenant_primary_keys(conn) -> None:
                 """,
                 (table,),
             )
-            row = cursor.fetchone()
-            has_pk = row["has_pk"] if isinstance(row, dict) else row[0]
+            has_pk = _row_bool(cursor.fetchone(), "has_pk")
 
             if not has_pk:
                 cursor.execute(
