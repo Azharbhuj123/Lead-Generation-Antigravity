@@ -1,9 +1,10 @@
 import os
+import traceback
 from datetime import datetime
 
 import pandas as pd
 
-from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX
+from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX, SCRAPE_UI_MAX_KEYWORDS
 from src.integrations.google_sheets import GoogleSheets
 from src.integrations.notifier import Notifier
 from src.scrapers.bark_scraper import BarkScraper
@@ -11,8 +12,34 @@ from src.scrapers.remoteok_scraper import RemoteOKScraper
 from src.utils.database import Database
 
 
-async def run_workflow():
-    print(f"\n--- Starting Lead Generation Workflow: {datetime.now()} ---")
+def check_scraper_dependencies():
+    """Return an error message if Playwright is not available."""
+    try:
+        import playwright  # noqa: F401
+    except ImportError:
+        return (
+            "Playwright is not installed. From the backend folder run: "
+            "pip install playwright && python -m playwright install chromium"
+        )
+    return None
+
+
+async def run_workflow(max_keywords: int | None = None):
+    """
+    Scrape job boards, dedupe, save to Postgres, export files.
+    max_keywords: limit search terms (None = all KEYWORDS).
+    Returns a result dict for the API / UI.
+    """
+    dep_error = check_scraper_dependencies()
+    if dep_error:
+        raise RuntimeError(dep_error)
+
+    started = datetime.now()
+    print(f"\n--- Starting Lead Generation Workflow: {started} ---")
+
+    if max_keywords is None:
+        max_keywords = SCRAPE_UI_MAX_KEYWORDS
+    keywords = KEYWORDS if max_keywords <= 0 else KEYWORDS[:max_keywords]
 
     db = Database()
     sheets = GoogleSheets()
@@ -23,12 +50,15 @@ async def run_workflow():
     ]
 
     all_new_leads = []
+    errors = []
+    listings_seen = 0
 
     for scraper in scrapers:
         try:
             await scraper.init_browser(headless=True)
-            for keyword in KEYWORDS:
+            for keyword in keywords:
                 leads = await scraper.scrape(keyword)
+                listings_seen += len(leads)
                 for lead in leads:
                     if not db.is_duplicate(lead.get("url"), lead.get("title")):
                         db.add_lead(
@@ -52,13 +82,22 @@ async def run_workflow():
                         Notifier.notify_high_value(lead)
             await scraper.close()
         except Exception as e:
+            msg = f"{scraper.platform_name}: {e}"
+            errors.append(msg)
             print(f"Error in scraper {scraper.platform_name}: {e}")
+            traceback.print_exc()
             if scraper.browser:
-                await scraper.close()
+                try:
+                    await scraper.close()
+                except Exception:
+                    pass
 
     if all_new_leads:
         print(f"Found {len(all_new_leads)} new leads.")
-        sheets.append_leads(all_new_leads)
+        try:
+            sheets.append_leads(all_new_leads)
+        except Exception as e:
+            errors.append(f"Google Sheets: {e}")
 
         df = pd.DataFrame(all_new_leads)
         today = datetime.now().strftime("%Y_%m_%d")
@@ -74,4 +113,15 @@ async def run_workflow():
         print("No new leads found in this run.")
 
     db.close()
-    print(f"--- Workflow Completed: {datetime.now()} ---\n")
+    finished = datetime.now()
+    print(f"--- Workflow Completed: {finished} ---\n")
+
+    return {
+        "new_leads": len(all_new_leads),
+        "listings_seen": listings_seen,
+        "keywords_used": len(keywords),
+        "platforms": [s.platform_name for s in scrapers],
+        "errors": errors,
+        "started_at": started.isoformat(),
+        "finished_at": finished.isoformat(),
+    }

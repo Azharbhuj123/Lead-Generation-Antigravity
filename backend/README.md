@@ -155,8 +155,15 @@ Endpoints:
 | POST | `/api/leads` | Create a manual lead |
 | PATCH | `/api/leads/{id}` | Update lead (stage, notes, etc.) |
 | DELETE | `/api/leads/{id}` | Delete lead |
-| POST | `/api/scrape/run` | Start scraper in background |
-| GET | `/api/scrape/status` | Scraper running state |
+| POST | `/api/scrape/run` | Start scraper in background (used by UI **Fetch leads**) |
+| GET | `/api/scrape/status` | Scraper progress + results (`new_leads`, errors) |
+
+**Fetch leads from the React UI** calls `POST /api/scrape/run`, which runs the same `run_workflow()` as `python -m src.main` (RemoteOK + Bark → Neon Postgres). By default it searches **5 keywords** per platform (`SCRAPE_UI_MAX_KEYWORDS` in `.env`). Requires Playwright:
+
+```bash
+pip install playwright
+python -m playwright install chromium
+```
 
 ### Scheduled scraper (optional)
 

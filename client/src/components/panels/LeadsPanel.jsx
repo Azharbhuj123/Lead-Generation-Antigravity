@@ -39,6 +39,7 @@ export default function LeadsPanel() {
     leadsLoading,
     leadsError,
     scraperRunning,
+    scrapeStatus,
     refreshLeads,
     triggerScraper,
   } = useApp();
@@ -59,6 +60,7 @@ export default function LeadsPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [ai, setAi] = useState({ loading: false, content: '', active: false });
   const [toast, setToast] = useState(null);
+  const [scrapeFinishedHandled, setScrapeFinishedHandled] = useState(false);
 
   const platforms = useMemo(() => {
     const set = new Set(state.leads.map((l) => l.platform || 'Manual'));
@@ -113,6 +115,33 @@ export default function LeadsPanel() {
     const t = setTimeout(() => setToast(null), 4500);
     return () => clearTimeout(t);
   }, [toast]);
+
+  useEffect(() => {
+    if (scraperRunning) {
+      setScrapeFinishedHandled(false);
+      return;
+    }
+    if (!scrapeStatus || scrapeFinishedHandled) return;
+
+    setScrapeFinishedHandled(true);
+    if (scrapeStatus.last_error) {
+      showToast('error', scrapeStatus.last_error, 'Scrape failed');
+      return;
+    }
+    if (scrapeStatus.new_leads > 0) {
+      showToast(
+        'success',
+        `Added ${scrapeStatus.new_leads} new lead(s) to your pipeline.`,
+        'Fetch complete'
+      );
+    } else if (scrapeStatus.finished_at) {
+      showToast(
+        'info',
+        scrapeStatus.message || 'No new leads found this run.',
+        'Fetch complete'
+      );
+    }
+  }, [scraperRunning, scrapeStatus, scrapeFinishedHandled]);
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -210,9 +239,15 @@ export default function LeadsPanel() {
   };
 
   const handleScrape = async () => {
+    setScrapeFinishedHandled(false);
     try {
       const result = await triggerScraper();
-      showToast('info', result.message, 'Scraper started');
+      showToast(
+        'info',
+        result.message ||
+          'Scraper started. This runs RemoteOK & Bark in the background.',
+        'Fetching leads'
+      );
     } catch (e) {
       showToast('error', e.message || 'Could not start scraper.');
     }
@@ -384,8 +419,12 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
         {scraperRunning && (
           <AlertBanner
             type="info"
-            title="Scraper running"
-            message="New leads will appear automatically when the run finishes. This may take a few minutes."
+            title="Fetching leads from job boards"
+            message={
+              scrapeStatus?.message ||
+              'Running backend scraper (RemoteOK & Bark). The list will refresh when done.'
+            }
+            action={<Spinner size="sm" />}
           />
         )}
 

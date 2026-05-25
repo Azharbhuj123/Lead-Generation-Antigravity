@@ -17,6 +17,7 @@ import {
   deleteLead,
   fetchLead,
   fetchLeads,
+  checkHealth,
   getScraperStatus,
   runScraper,
   updateLead,
@@ -32,6 +33,7 @@ export function AppProvider({ children }) {
   const [leadsLoading, setLeadsLoading] = useState(true);
   const [leadsError, setLeadsError] = useState(null);
   const [scraperRunning, setScraperRunning] = useState(false);
+  const [scrapeStatus, setScrapeStatus] = useState(null);
 
   const refreshLeads = useCallback(async () => {
     setLeadsError(null);
@@ -87,9 +89,10 @@ export function AppProvider({ children }) {
   useEffect(() => {
     if (!scraperRunning) return undefined;
 
-    const interval = setInterval(async () => {
+    const poll = async () => {
       try {
         const status = await getScraperStatus();
+        setScrapeStatus(status);
         if (!status.running) {
           setScraperRunning(false);
           await refreshLeads();
@@ -97,8 +100,10 @@ export function AppProvider({ children }) {
       } catch {
         setScraperRunning(false);
       }
-    }, 5000);
+    };
 
+    poll();
+    const interval = setInterval(poll, 3000);
     return () => clearInterval(interval);
   }, [scraperRunning, refreshLeads]);
 
@@ -186,9 +191,26 @@ export function AppProvider({ children }) {
     });
   };
 
-  const triggerScraper = async () => {
-    const result = await runScraper();
-    setScraperRunning(result.running);
+  const checkScraperReady = async () => {
+    try {
+      const health = await checkHealth();
+      return {
+        ready: health.scraper_ready !== false,
+        hint: health.scraper_hint,
+      };
+    } catch {
+      return { ready: false, hint: 'API server is not reachable.' };
+    }
+  };
+
+  const triggerScraper = async (maxKeywords) => {
+    const dep = await checkScraperReady();
+    if (!dep.ready) {
+      throw new Error(dep.hint || 'Scraper is not ready.');
+    }
+    const result = await runScraper(maxKeywords);
+    setScraperRunning(true);
+    setScrapeStatus(result);
     return result;
   };
 
@@ -306,8 +328,10 @@ export function AppProvider({ children }) {
     leadsLoading,
     leadsError,
     scraperRunning,
+    scrapeStatus,
     refreshLeads,
     triggerScraper,
+    checkScraperReady,
     addLead,
     editLead,
     getLeadById,

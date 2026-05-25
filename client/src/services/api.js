@@ -54,8 +54,12 @@ export async function deleteLead(id) {
   return request(`/leads/${id}`, { method: 'DELETE' });
 }
 
-export async function runScraper() {
-  return request('/scrape/run', { method: 'POST' });
+export async function runScraper(maxKeywords) {
+  const query =
+    maxKeywords !== undefined && maxKeywords !== null
+      ? `?max_keywords=${maxKeywords}`
+      : '';
+  return request(`/scrape/run${query}`, { method: 'POST' });
 }
 
 export async function getScraperStatus() {

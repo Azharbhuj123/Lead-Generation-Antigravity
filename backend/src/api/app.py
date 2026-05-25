@@ -1,14 +1,24 @@
+import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any, Optional
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from src.config import CORS_ORIGINS
+from src.config import CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWORDS
 from src.utils.database import Database
+from src.workflow import check_scraper_dependencies, run_workflow
 
-_scrape_running = False
+_scrape_state: dict[str, Any] = {
+    "running": False,
+    "task": None,
+    "last_error": None,
+    "last_result": None,
+    "started_at": None,
+    "finished_at": None,
+}
 
 
 @asynccontextmanager
@@ -67,15 +77,82 @@ class LeadUpdate(BaseModel):
 class ScrapeStatus(BaseModel):
     running: bool
     message: str
+    new_leads: int = 0
+    listings_seen: int = 0
+    keywords_used: int = 0
+    last_error: Optional[str] = None
+    started_at: Optional[str] = None
+    finished_at: Optional[str] = None
 
 
 def _get_db():
     return Database()
 
 
+def _build_scrape_status(message: Optional[str] = None) -> ScrapeStatus:
+    result = _scrape_state.get("last_result") or {}
+    running = _scrape_state["running"]
+
+    if message is None:
+        if running:
+            kw = result.get("keywords_used") or SCRAPE_UI_MAX_KEYWORDS
+            message = f"Scraping RemoteOK & Bark ({kw} keywords each)…"
+        elif _scrape_state.get("last_error"):
+            message = f"Scrape failed: {_scrape_state['last_error']}"
+        elif result:
+            new = result.get("new_leads", 0)
+            seen = result.get("listings_seen", 0)
+            message = (
+                f"Done — {new} new lead(s) saved ({seen} listings checked)."
+                if new
+                else f"Done — no new leads ({seen} listings checked)."
+            )
+        else:
+            message = "Scraper is idle."
+
+    return ScrapeStatus(
+        running=running,
+        message=message,
+        new_leads=result.get("new_leads", 0),
+        listings_seen=result.get("listings_seen", 0),
+        keywords_used=result.get("keywords_used", 0),
+        last_error=_scrape_state.get("last_error"),
+        started_at=_scrape_state.get("started_at"),
+        finished_at=_scrape_state.get("finished_at"),
+    )
+
+
+async def _run_scrape_job(max_keywords: int):
+    _scrape_state["running"] = True
+    _scrape_state["last_error"] = None
+    _scrape_state["last_result"] = None
+    _scrape_state["started_at"] = datetime.now(timezone.utc).isoformat()
+    _scrape_state["finished_at"] = None
+
+    try:
+        result = await run_workflow(max_keywords=max_keywords)
+        _scrape_state["last_result"] = result
+        print(
+            f"[scrape] finished: {result.get('new_leads', 0)} new, "
+            f"{result.get('listings_seen', 0)} seen"
+        )
+    except Exception as e:
+        _scrape_state["last_error"] = str(e)
+        print(f"[scrape] failed: {e}")
+    finally:
+        _scrape_state["running"] = False
+        _scrape_state["finished_at"] = datetime.now(timezone.utc).isoformat()
+        _scrape_state["task"] = None
+
+
 @app.get("/api/health")
 def health():
-    return {"status": "ok"}
+    dep_error = check_scraper_dependencies()
+    return {
+        "status": "ok",
+        "scraper_ready": dep_error is None,
+        "scraper_hint": dep_error,
+    }
 
 
 @app.get("/api/leads")
@@ -150,35 +227,34 @@ def delete_lead(lead_id: int):
         db.close()
 
 
-async def _run_scrape_background():
-    global _scrape_running
-    _scrape_running = True
-    try:
-        from src.workflow import run_workflow
-
-        await run_workflow()
-    finally:
-        _scrape_running = False
-
-
 @app.post("/api/scrape/run", response_model=ScrapeStatus)
-async def trigger_scrape(background_tasks: BackgroundTasks):
-    global _scrape_running
-    if _scrape_running:
-        return ScrapeStatus(
-            running=True,
-            message="Scraper is already running. Check back in a few minutes.",
+async def trigger_scrape(
+    max_keywords: Optional[int] = Query(
+        None,
+        ge=0,
+        le=len(KEYWORDS),
+        description="Keywords per platform (0 = all). Default from SCRAPE_UI_MAX_KEYWORDS.",
+    ),
+):
+    if _scrape_state["running"]:
+        return _build_scrape_status(
+            "Scraper is already running. Please wait for it to finish."
         )
-    background_tasks.add_task(_run_scrape_background)
-    return ScrapeStatus(
-        running=True,
-        message="Scraper started. New leads will appear when the run completes.",
+
+    dep_error = check_scraper_dependencies()
+    if dep_error:
+        raise HTTPException(status_code=503, detail=dep_error)
+
+    limit = SCRAPE_UI_MAX_KEYWORDS if max_keywords is None else max_keywords
+    kw_label = "all" if limit <= 0 else str(limit)
+
+    _scrape_state["task"] = asyncio.create_task(_run_scrape_job(limit))
+
+    return _build_scrape_status(
+        f"Scraper started — searching {kw_label} keywords on RemoteOK & Bark."
     )
 
 
 @app.get("/api/scrape/status", response_model=ScrapeStatus)
 def scrape_status():
-    return ScrapeStatus(
-        running=_scrape_running,
-        message="Scraper is running." if _scrape_running else "Scraper is idle.",
-    )
+    return _build_scrape_status()

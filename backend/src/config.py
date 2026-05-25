@@ -69,6 +69,10 @@ CORS_ORIGINS = [
     if origin.strip()
 ]
 
+# UI-triggered scrape uses fewer keywords so the run finishes in reasonable time.
+# Set to 0 in .env to search all KEYWORDS from the API button.
+SCRAPE_UI_MAX_KEYWORDS = int(os.getenv("SCRAPE_UI_MAX_KEYWORDS", "5"))
+
 # Google Sheets Configuration
 # Ensure you have service_account.json in the root directory
 GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID")
