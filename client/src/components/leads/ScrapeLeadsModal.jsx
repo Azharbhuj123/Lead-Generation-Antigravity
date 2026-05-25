@@ -138,24 +138,24 @@ export default function ScrapeLeadsModal({
 
   return (
     <div
-      className="modal-overlay scrape-modal-overlay"
+      className="modal-overlay modal-overlay-top scrape-modal-overlay"
       role="dialog"
       aria-modal="true"
       aria-labelledby="scrape-modal-title"
       onClick={scraperRunning || approving ? undefined : onClose}
     >
       <div
-        className="modal scrape-modal"
+        className="modal-card scrape-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="modal-header">
-          <div>
+        <header className="modal-header scrape-modal-header">
+          <div className="scrape-modal-header-copy">
             <h2 id="scrape-modal-title" className="modal-title">
               {step === 'keywords' && 'Fetch leads from job boards'}
               {step === 'running' && 'Scraping…'}
               {step === 'review' && 'Review & approve leads'}
             </h2>
-            <p className="modal-subtitle">
+            <p className="modal-sub scrape-modal-sub">
               {step === 'keywords' &&
                 'Choose keywords for RemoteOK & Bark. New leads stay pending until you approve them.'}
               {step === 'running' &&
@@ -167,12 +167,12 @@ export default function ScrapeLeadsModal({
           </div>
           <button
             type="button"
-            className="modal-close"
+            className="scrape-modal-close"
             onClick={onClose}
             disabled={scraperRunning || approving}
             aria-label="Close"
           >
-            <Icon name="x" size={20} />
+            <Icon name="x" size={18} />
           </button>
         </header>
 
@@ -217,7 +217,12 @@ export default function ScrapeLeadsModal({
                     ))}
                   </div>
                   <div className="scrape-custom-keyword">
+                    <label className="scrape-custom-keyword-label" htmlFor="scrape-custom-kw">
+                      Custom keyword
+                    </label>
+                    <div className="scrape-custom-keyword-row">
                     <input
+                      id="scrape-custom-kw"
                       className="input"
                       placeholder="Add custom keyword…"
                       value={customKeyword}
@@ -236,6 +241,7 @@ export default function ScrapeLeadsModal({
                     >
                       Add
                     </button>
+                    </div>
                   </div>
                 </>
               )}
@@ -323,7 +329,7 @@ export default function ScrapeLeadsModal({
 
         <footer className="modal-footer scrape-modal-footer">
           {step === 'keywords' && (
-            <>
+            <div className="scrape-modal-footer-actions">
               <button type="button" className="btn" onClick={onClose}>
                 Cancel
               </button>
@@ -336,7 +342,7 @@ export default function ScrapeLeadsModal({
                 <Icon name="globe" size={16} />
                 Start scrape
               </button>
-            </>
+            </div>
           )}
           {step === 'running' && (
             <button type="button" className="btn" disabled>
