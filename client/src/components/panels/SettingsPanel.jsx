@@ -40,6 +40,23 @@ const SECRET_FORM_KEYS = [
   'gmail_app_password',
 ];
 
+const EMPTY_SETTINGS_FORM = {
+  ai_provider: 'anthropic',
+  ai_model: '',
+  ai_max_tokens: '1200',
+  scrape_ui_max_keywords: '5',
+  google_sheet_id: '',
+  notification_email: '',
+  gmail_user: '',
+  anthropic_api_key: '',
+  openai_api_key: '',
+  google_api_key: '',
+  telegram_bot_token: '',
+  telegram_chat_id: '',
+  slack_webhook_url: '',
+  gmail_app_password: '',
+};
+
 function buildSavePayload(form) {
   const payload = {
     ai_provider: form.ai_provider,
@@ -93,7 +110,7 @@ function SecretInput({ id, label, hint, saved, value, onChange, placeholder }) {
           id={id}
           type={visible ? 'text' : 'password'}
           className="settings-input"
-          value={value}
+          value={value ?? ''}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           autoComplete="off"
@@ -130,7 +147,7 @@ function TextInput({
         id={id}
         type={type}
         className="settings-input settings-input-plain"
-        value={value}
+        value={value ?? ''}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
       />
@@ -173,7 +190,7 @@ export default function SettingsPanel() {
     aiReady,
   } = useApp();
 
-  const [form, setForm] = useState({});
+  const [form, setForm] = useState(EMPTY_SETTINGS_FORM);
   const [saveMessage, setSaveMessage] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [googleLiveModels, setGoogleLiveModels] = useState([]);
@@ -189,20 +206,15 @@ export default function SettingsPanel() {
       model = normalizeGoogleModelId(model);
     }
     setForm({
+      ...EMPTY_SETTINGS_FORM,
       ai_provider: provider,
       ai_model: model,
       ai_max_tokens: settingValue(settings, 'ai_max_tokens') || '1200',
       scrape_ui_max_keywords:
         settingValue(settings, 'scrape_ui_max_keywords') || '5',
-      notification_email: settingValue(settings, 'notification_email'),
-      anthropic_api_key: '',
-      openai_api_key: '',
-      google_api_key: '',
-      telegram_bot_token: '',
-      telegram_chat_id: '',
-      slack_webhook_url: '',
-      gmail_user: settingValue(settings, 'gmail_user'),
-      gmail_app_password: '',
+      google_sheet_id: settingValue(settings, 'google_sheet_id') || '',
+      notification_email: settingValue(settings, 'notification_email') || '',
+      gmail_user: settingValue(settings, 'gmail_user') || '',
     });
   }, [settings, aiProvider, aiModel]);
 
@@ -448,7 +460,7 @@ export default function SettingsPanel() {
                 id="ai_max_tokens"
                 label="Max tokens per request"
                 hint="Typical range: 800–2000"
-                value={form.ai_max_tokens}
+                value={form.ai_max_tokens ?? ''}
                 onChange={(v) => onField('ai_max_tokens', v)}
                 type="number"
               />
@@ -463,9 +475,16 @@ export default function SettingsPanel() {
             )}
 
             {form.ai_provider === 'google' && googleModelsLoading && (
-              <p className="settings-hint settings-hint-inline">
-                <Spinner size="sm" /> Loading models from your Google API key…
-              </p>
+              <div
+                className="settings-hint settings-hint-inline"
+                role="status"
+                aria-live="polite"
+              >
+                <Spinner
+                  size="sm"
+                  label="Loading models from your Google API key…"
+                />
+              </div>
             )}
             {form.ai_provider === 'google' && googleModelsError && (
               <AlertBanner
@@ -591,7 +610,7 @@ export default function SettingsPanel() {
                 id="scrape_ui_max_keywords"
                 label="Keywords per platform (UI scrape)"
                 hint="Use 0 to search all configured keywords"
-                value={form.scrape_ui_max_keywords}
+                value={form.scrape_ui_max_keywords ?? ''}
                 onChange={(v) => onField('scrape_ui_max_keywords', v)}
                 type="number"
               />
@@ -650,7 +669,7 @@ export default function SettingsPanel() {
               <TextInput
                 id="notification_email"
                 label="Send alerts to"
-                value={form.notification_email}
+                value={form.notification_email ?? ''}
                 onChange={(v) => onField('notification_email', v)}
                 type="email"
                 placeholder="you@company.com"
@@ -658,7 +677,7 @@ export default function SettingsPanel() {
               <TextInput
                 id="gmail_user"
                 label="Gmail account"
-                value={form.gmail_user}
+                value={form.gmail_user ?? ''}
                 onChange={(v) => onField('gmail_user', v)}
                 type="email"
                 placeholder="sender@gmail.com"
