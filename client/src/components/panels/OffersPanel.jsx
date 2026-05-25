@@ -191,7 +191,7 @@ Be direct. No generic advice.`;
         <div className="topbar-actions">
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn"
             onClick={scrollToForm}
           >
             <Icon name="plus" size={14} />

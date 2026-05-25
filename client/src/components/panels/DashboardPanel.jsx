@@ -191,10 +191,10 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
         <div className="topbar-actions">
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn"
             onClick={() => setActiveTab('leads')}
           >
-            <Icon name="users" size={14} />
+            <Icon name="users" size={16} />
             View leads
           </button>
           <button
