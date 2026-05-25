@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import AiResponseBox from '../AiResponseBox';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
-import LeadSkeletonList from '../ui/LeadSkeletonList';
+import { LeadsPageSkeleton } from '../ui/PageSkeleton';
 import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import CustomSelect from '../ui/CustomSelect';
@@ -288,10 +288,6 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
   const listBusy = leadsLoading || refreshing;
 
   const renderListContent = () => {
-    if (leadsLoading) {
-      return <LeadSkeletonList count={6} />;
-    }
-
     if (leadsError && !state.leads.length) {
       return (
         <EmptyState
@@ -456,71 +452,71 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
           />
         )}
 
-        <LeadsStatsBar
-          leads={state.leads}
-          filteredCount={leads.length}
-          loading={leadsLoading}
-        />
-
-        <section className="card leads-list-card">
-          <div className="leads-toolbar">
-            <div className="leads-search-wrap">
-              <Icon name="search" size={16} className="leads-search-icon" />
-              <input
-                className="input leads-search"
-                placeholder="Search name, notes, platform…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label="Search leads"
-                disabled={leadsLoading}
-              />
-            </div>
-            <CustomSelect
-              className="leads-filter-select"
-              size="sm"
-              value={stageFilter}
-              onChange={setStageFilter}
-              options={stageOptions}
-              disabled={leadsLoading}
+        {leadsLoading ? (
+          <LeadsPageSkeleton />
+        ) : (
+          <>
+            <LeadsStatsBar
+              leads={state.leads}
+              filteredCount={leads.length}
+              loading={false}
             />
-            <CustomSelect
-              className="leads-filter-select"
-              size="sm"
-              value={platformFilter}
-              onChange={setPlatformFilter}
-              options={platformOptions}
-              disabled={leadsLoading}
-            />
-            <CustomSelect
-              className="leads-filter-select"
-              size="sm"
-              value={sort}
-              onChange={setSort}
-              options={sortOptions}
-              disabled={leadsLoading}
-            />
-            {hasActiveFilters && (
-              <button
-                type="button"
-                className="btn btn-sm leads-clear-filters"
-                onClick={clearFilters}
-              >
-                Clear filters
-              </button>
-            )}
-          </div>
 
-          <div className="leads-list-header">
-            <h2 className="card-title leads-list-title">
-              Pipeline
-              <span className="leads-count-badge">
-                {listBusy ? '…' : leads.length}
-              </span>
-            </h2>
-          </div>
+            <section className="card leads-list-card">
+              <div className="leads-toolbar">
+                <div className="leads-search-wrap">
+                  <Icon name="search" size={16} className="leads-search-icon" />
+                  <input
+                    className="input leads-search"
+                    placeholder="Search name, notes, platform…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label="Search leads"
+                  />
+                </div>
+                <CustomSelect
+                  className="leads-filter-select"
+                  size="sm"
+                  value={stageFilter}
+                  onChange={setStageFilter}
+                  options={stageOptions}
+                />
+                <CustomSelect
+                  className="leads-filter-select"
+                  size="sm"
+                  value={platformFilter}
+                  onChange={setPlatformFilter}
+                  options={platformOptions}
+                />
+                <CustomSelect
+                  className="leads-filter-select"
+                  size="sm"
+                  value={sort}
+                  onChange={setSort}
+                  options={sortOptions}
+                />
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    className="btn btn-sm leads-clear-filters"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
 
-          {renderListContent()}
-        </section>
+              <div className="leads-list-header">
+                <h2 className="card-title leads-list-title">
+                  Pipeline
+                  <span className="leads-count-badge">{leads.length}</span>
+                </h2>
+              </div>
+
+              {renderListContent()}
+            </section>
+          </>
+        )}
 
         <AiResponseBox
           label="🧠 AI LEAD SCORING"

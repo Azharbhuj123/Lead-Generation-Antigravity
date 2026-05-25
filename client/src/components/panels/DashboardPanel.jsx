@@ -5,6 +5,7 @@ import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import PageHeader from '../ui/PageHeader';
+import { DashboardPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
@@ -226,13 +227,15 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
           />
         )}
 
+        {leadsLoading ? (
+          <DashboardPageSkeleton />
+        ) : (
+          <>
         <section className="dash-hero" aria-label="Today at a glance">
           <div className="dash-hero-copy">
             <p className="dash-hero-eyebrow">Growth OS · HealthTech</p>
             <h1 className="dash-hero-title">
-              {leadsLoading
-                ? 'Loading your workspace…'
-                : `You have ${state.leads.length} lead${state.leads.length === 1 ? '' : 's'} in play`}
+              {`You have ${state.leads.length} lead${state.leads.length === 1 ? '' : 's'} in play`}
             </h1>
             <p className="dash-hero-desc">
               {hotLeadCount > 0
@@ -267,7 +270,7 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
 
         <section className="dash-metrics" aria-label="Key metrics">
           {metrics.map((m) => (
-            <MetricTile key={m.id} {...m} loading={leadsLoading} />
+            <MetricTile key={m.id} {...m} loading={false} />
           ))}
         </section>
 
@@ -420,6 +423,8 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
             </EmptyState>
           )}
         </section>
+          </>
+        )}
       </div>
     </>
   );

@@ -26,9 +26,16 @@ export default function LeadsStatsBar({ leads, filteredCount, loading }) {
       {stats.map((s) => (
         <div key={s.label} className="leads-stat">
           <span className="leads-stat-label">{s.label}</span>
-          <span className={`leads-stat-value ${s.accent ? 'accent' : ''}`}>
-            {s.value}
-          </span>
+          {loading ? (
+            <span
+              className="leads-stat-value-skeleton skeleton-line skeleton-line-value"
+              aria-hidden="true"
+            />
+          ) : (
+            <span className={`leads-stat-value ${s.accent ? 'accent' : ''}`}>
+              {s.value}
+            </span>
+          )}
         </div>
       ))}
     </div>

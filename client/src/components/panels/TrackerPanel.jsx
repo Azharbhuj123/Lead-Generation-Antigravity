@@ -7,6 +7,7 @@ import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import PageHeader from '../ui/PageHeader';
+import { TrackerPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
@@ -107,6 +108,7 @@ export default function TrackerPanel() {
     updateKpi,
     saveWeeklyNote,
     askClaude,
+    leadsLoading,
   } = useApp();
 
   const [kpiSel, setKpiSel] = useState('Leads generated');
@@ -274,6 +276,10 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
           />
         )}
 
+        {leadsLoading ? (
+          <TrackerPageSkeleton />
+        ) : (
+          <>
         <section className="tracker-stats" aria-label="Sprint summary">
           <div className="tracker-stat">
             <span className="tracker-stat-icon" aria-hidden="true">
@@ -492,6 +498,8 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
             )}
           </section>
         </div>
+          </>
+        )}
       </div>
     </>
   );

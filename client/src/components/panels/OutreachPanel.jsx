@@ -9,6 +9,7 @@ import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import PageHeader from '../ui/PageHeader';
+import { OutreachPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { TEMPLATES } from '../../data/constants';
 import { useApp } from '../../context/AppContext';
@@ -78,7 +79,8 @@ function OutreachCardHeader({ icon, title, hint, action }) {
 }
 
 export default function OutreachPanel() {
-  const { state, stats, addOutreach, removeOutreach, askClaude } = useApp();
+  const { state, stats, addOutreach, removeOutreach, askClaude, leadsLoading } =
+    useApp();
 
   const [writer, setWriter] = useState({
     name: '',
@@ -269,6 +271,10 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
           />
         )}
 
+        {leadsLoading ? (
+          <OutreachPageSkeleton />
+        ) : (
+          <>
         <section className="outreach-stats" aria-label="Outreach metrics">
           <div className="outreach-stat">
             <span className="outreach-stat-icon" aria-hidden="true">
@@ -580,6 +586,8 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
             })}
           </div>
         </section>
+          </>
+        )}
       </div>
 
       <ConfirmDialog

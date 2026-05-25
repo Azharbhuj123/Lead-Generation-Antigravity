@@ -9,6 +9,7 @@ import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import PageHeader from '../ui/PageHeader';
+import { ContentPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
@@ -127,6 +128,7 @@ export default function ContentPanel() {
     appendAiIdeas,
     askClaude,
     askClaudeJson,
+    leadsLoading,
   } = useApp();
 
   const generatorRef = useRef(null);
@@ -342,6 +344,10 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
           />
         )}
 
+        {leadsLoading ? (
+          <ContentPageSkeleton />
+        ) : (
+          <>
         <section className="content-stats" aria-label="Content metrics">
           <div className="content-stat">
             <span className="content-stat-icon" aria-hidden="true">
@@ -577,6 +583,8 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
             )}
           </section>
         </div>
+          </>
+        )}
       </div>
 
       <ConfirmDialog

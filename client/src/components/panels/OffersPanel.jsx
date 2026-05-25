@@ -9,6 +9,7 @@ import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import PageHeader from '../ui/PageHeader';
+import { OffersPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
@@ -90,7 +91,7 @@ function OfferCard({ offer, index, onRemove }) {
 }
 
 export default function OffersPanel() {
-  const { state, addOffer, removeOffer, askClaude } = useApp();
+  const { state, addOffer, removeOffer, askClaude, leadsLoading } = useApp();
 
   const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
@@ -234,6 +235,10 @@ Be direct. No generic advice.`;
           />
         )}
 
+        {leadsLoading ? (
+          <OffersPageSkeleton />
+        ) : (
+          <>
         <section className="offers-stats" aria-label="Offer metrics">
           <div className="offers-stat">
             <span className="offers-stat-icon" aria-hidden="true">
@@ -429,6 +434,8 @@ Be direct. No generic advice.`;
             )}
           </section>
         </div>
+          </>
+        )}
       </div>
 
       <ConfirmDialog
