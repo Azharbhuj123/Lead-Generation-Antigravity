@@ -9,6 +9,21 @@ from src.data.settings_catalog import (
 )
 from src.utils.secure_store import decrypt_value, encrypt_value, mask_secret
 
+_PLACEHOLDER_MARKERS = (
+    "your_",
+    "_here",
+    "example.com",
+    "placeholder",
+    "changeme",
+)
+
+
+def _looks_like_placeholder(value: str) -> bool:
+    lower = value.strip().lower()
+    if not lower:
+        return True
+    return any(marker in lower for marker in _PLACEHOLDER_MARKERS)
+
 
 class SettingsMixin:
     """Encrypted app settings (v3)."""
@@ -49,7 +64,10 @@ class SettingsMixin:
             return stored
         env_name = ENV_FALLBACK.get(key)
         if env_name:
-            return os.getenv(env_name, default) or default
+            env_val = (os.getenv(env_name, default) or default).strip()
+            if env_val and _looks_like_placeholder(env_val):
+                return default
+            return env_val
         return DEFAULT_SETTINGS.get(key, default)
 
     def get_setting_int(self, key: str, default: int = 0) -> int:
@@ -62,7 +80,15 @@ class SettingsMixin:
         if key not in ALL_SETTING_KEYS:
             raise ValueError(f"Unknown setting key: {key}")
         is_secret = key in SECRET_KEYS
-        stored = encrypt_value(value) if is_secret and value else (value or "")
+        try:
+            stored = encrypt_value(value) if is_secret and value else (value or "")
+        except (ValueError, TypeError) as e:
+            raise RuntimeError(
+                "Could not encrypt API keys. Set a valid SETTINGS_ENCRYPTION_KEY "
+                "in backend/.env (run: python -c "
+                "\"from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())\""
+                ")."
+            ) from e
         with self.conn.cursor() as cursor:
             cursor.execute(
                 """
@@ -85,10 +111,13 @@ class SettingsMixin:
         for key in ALL_SETTING_KEYS:
             env_name = ENV_FALLBACK.get(key)
             val = os.getenv(env_name, "") if env_name else DEFAULT_SETTINGS.get(key, "")
-            if val:
-                self.set_setting_value(key, str(val))
+            text = str(val).strip() if val else ""
+            if text and not _looks_like_placeholder(text):
+                self.set_setting_value(key, text)
             elif key in DEFAULT_SETTINGS and DEFAULT_SETTINGS[key]:
-                self.set_setting_value(key, DEFAULT_SETTINGS[key])
+                default_text = str(DEFAULT_SETTINGS[key]).strip()
+                if default_text and not _looks_like_placeholder(default_text):
+                    self.set_setting_value(key, default_text)
         self.conn.commit()
 
     def get_settings_public_view(self) -> dict:
@@ -113,7 +142,7 @@ class SettingsMixin:
     def get_runtime_settings(self) -> dict[str, str]:
         return {key: self.get_setting_value(key, "") for key in ALL_SETTING_KEYS}
 
-    def update_settings_bulk(self, updates: dict[str, str]) -> dict:
+    def update_settings_bulk(self, updates: dict) -> dict:
         applied = []
         for key, value in updates.items():
             if key not in ALL_SETTING_KEYS:
@@ -121,10 +150,12 @@ class SettingsMixin:
             if value is None:
                 continue
             text = str(value).strip()
-            if key in SECRET_KEYS and not text:
-                continue
-            if text.startswith("••••"):
-                continue
+            if key in SECRET_KEYS:
+                if not text:
+                    continue
+                if text.startswith("••••") or "••••" in text[:8]:
+                    continue
             self.set_setting_value(key, text)
             applied.append(key)
+        self.conn.commit()
         return self.get_settings_public_view()

@@ -67,11 +67,35 @@ export default function DashboardPanel() {
     workspaceLoading,
     workspaceError,
     hotLeadCount,
-    triggerScraper,
-    scraperRunning,
+    agents,
+    aiProvider,
+    aiModel,
+    aiReady,
   } = useApp();
 
-  const [brief, setBrief] = useState({ loading: false, content: '', active: false });
+  const activeAgentMeta = useMemo(
+    () => (agents || []).find((a) => a.id === aiProvider),
+    [agents, aiProvider]
+  );
+  const activeModelLabel = useMemo(() => {
+    const models = activeAgentMeta?.models || [];
+    const match = models.find((m) => m.id === aiModel);
+    return match?.label || aiModel || activeAgentMeta?.default_model || '—';
+  }, [activeAgentMeta, aiModel]);
+  const activeProviderLabel =
+    activeAgentMeta?.label ||
+    (aiProvider === 'google'
+      ? 'Google Gemini'
+      : aiProvider === 'openai'
+        ? 'OpenAI'
+        : 'Anthropic');
+
+  const [brief, setBrief] = useState({
+    loading: false,
+    content: '',
+    active: false,
+    error: false,
+  });
 
   const hero = dashboard?.hero;
   const metrics = dashboard?.metrics ?? [];
@@ -82,15 +106,18 @@ export default function DashboardPanel() {
   );
 
   const aiDailyBrief = async () => {
-    setBrief({ loading: true, content: '', active: true });
+    setBrief({ loading: true, content: '', active: true, error: false });
     try {
       const result = await runAi('daily_brief');
-      setBrief({ loading: false, content: result.content, active: true });
+      setBrief({ loading: false, content: result.content, active: true, error: false });
     } catch (e) {
       setBrief({
         loading: false,
-        content: e.message || 'AI agent unavailable. Set ANTHROPIC_API_KEY on the backend.',
+        content:
+          e.message ||
+          'AI is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
     }
   };
@@ -168,16 +195,12 @@ export default function DashboardPanel() {
                 </button>
                 <button
                   type="button"
-                  className="btn"
-                  onClick={triggerScraper}
-                  disabled={scraperRunning || workspaceLoading}
+                  className="btn btn-ai"
+                  onClick={() => setActiveTab('leads')}
+                  disabled={workspaceLoading}
                 >
-                  {scraperRunning ? (
-                    <Spinner size="sm" />
-                  ) : (
-                    <Icon name="globe" size={16} />
-                  )}
-                  {scraperRunning ? 'Fetching…' : 'Fetch leads'}
+                  <Icon name="globe" size={16} />
+                  Fetch leads
                 </button>
               </div>
             </section>
@@ -189,14 +212,43 @@ export default function DashboardPanel() {
             </section>
 
             <section className="dash-brief-section">
+              <div className="dash-ai-agent-bar" role="status">
+                <span className="dash-ai-agent-label">AI agent</span>
+                <span
+                  className={`dash-ai-agent-pill ${aiReady ? 'ready' : 'off'}`}
+                  title={
+                    aiReady
+                      ? `${activeProviderLabel} · ${activeModelLabel}`
+                      : 'Configure API key in Settings'
+                  }
+                >
+                  {aiReady ? (
+                    <>
+                      <Icon name="sparkles" size={14} />
+                      {activeProviderLabel} · <code>{aiModel || activeAgentMeta?.default_model}</code>
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="alert-circle" size={14} />
+                      Not configured — open Settings
+                    </>
+                  )}
+                </span>
+              </div>
               {!brief.active && !brief.loading && (
                 <div className="dash-brief-placeholder">
                   <Icon name="sparkles" size={20} />
                   <div>
                     <strong>AI daily brief</strong>
                     <p>
-                      Powered by the backend agent — live data from your
-                      pipeline and outreach log.
+                      Uses <strong>{activeProviderLabel}</strong>
+                      {aiModel ? (
+                        <>
+                          {' '}
+                          (<code>{aiModel}</code>)
+                        </>
+                      ) : null}
+                      . Live data from your pipeline and outreach log.
                     </p>
                   </div>
                   <button
@@ -214,6 +266,7 @@ export default function DashboardPanel() {
                   content={brief.content}
                   loading={brief.loading}
                   active={brief.active || brief.loading}
+                  error={brief.error}
                 />
               )}
             </section>

@@ -82,7 +82,11 @@ function AppShell() {
       <Sidebar
         activeTab={activeTab}
         onTabChange={setActiveTab}
-        leadCount={state.leads.length}
+        leadCount={
+          state.leads.filter(
+            (l) => (l.review_status || 'approved') === 'approved'
+          ).length
+        }
         isOpen={menuOpen}
         onNavigate={closeMenu}
         aiReady={aiReady}

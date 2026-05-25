@@ -17,7 +17,7 @@ export const TAB_PAGE_META = {
   leads: {
     eyebrow: 'Leads',
     icon: 'users',
-    subtitle: 'Manage scraped and manual leads · synced to PostgreSQL',
+    subtitle: 'Approve scraped leads · pending, approved & deleted in PostgreSQL',
   },
   outreach: {
     eyebrow: 'Outreach',

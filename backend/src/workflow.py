@@ -1,15 +1,18 @@
 import os
+import sys
 import traceback
 from datetime import datetime
 
 import pandas as pd
 
 from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX, SCRAPE_UI_MAX_KEYWORDS
-from src.integrations.google_sheets import GoogleSheets
 from src.integrations.notifier import Notifier
 from src.scrapers.bark_scraper import BarkScraper
-from src.scrapers.remoteok_scraper import RemoteOKScraper
+from src.scrapers.remoteok_api_scraper import RemoteOKApiScraper
+from src.utils.async_runner import ensure_windows_proactor_policy
 from src.utils.database import Database
+
+ensure_windows_proactor_policy()
 
 
 def check_scraper_dependencies():
@@ -24,10 +27,14 @@ def check_scraper_dependencies():
     return None
 
 
-async def run_workflow(max_keywords: int | None = None):
+async def run_workflow(
+    max_keywords: int | None = None,
+    keywords: list[str] | None = None,
+):
     """
-    Scrape job boards, dedupe, save to Postgres, export files.
-    max_keywords: limit search terms (None = all KEYWORDS).
+    Scrape job boards, dedupe, save pending leads to Postgres, export files.
+    keywords: explicit search terms from the UI modal.
+    max_keywords: fallback limit when keywords is None.
     Returns a result dict for the API / UI.
     """
     dep_error = check_scraper_dependencies()
@@ -38,15 +45,19 @@ async def run_workflow(max_keywords: int | None = None):
     print(f"\n--- Starting Lead Generation Workflow: {started} ---")
 
     db = Database()
-    if max_keywords is None:
-        max_keywords = db.get_setting_int(
-            "scrape_ui_max_keywords", SCRAPE_UI_MAX_KEYWORDS
-        )
-    keywords = KEYWORDS if max_keywords <= 0 else KEYWORDS[:max_keywords]
+    if keywords:
+        search_terms = [k.strip() for k in keywords if k and k.strip()]
+    else:
+        if max_keywords is None:
+            max_keywords = db.get_setting_int(
+                "scrape_ui_max_keywords", SCRAPE_UI_MAX_KEYWORDS
+            )
+        search_terms = KEYWORDS if max_keywords <= 0 else KEYWORDS[:max_keywords]
+
+    if not search_terms:
+        raise RuntimeError("Select at least one keyword to scrape.")
 
     runtime = db.get_runtime_settings()
-    sheet_id = runtime.get("google_sheet_id") or ""
-    sheets = GoogleSheets(sheet_id=sheet_id or None)
 
     scrapers = [
         RemoteOKScraper(),
@@ -54,18 +65,19 @@ async def run_workflow(max_keywords: int | None = None):
     ]
 
     all_new_leads = []
+    pending_saved = []
     errors = []
     listings_seen = 0
 
     for scraper in scrapers:
         try:
             await scraper.init_browser(headless=True)
-            for keyword in keywords:
+            for keyword in search_terms:
                 leads = await scraper.scrape(keyword)
                 listings_seen += len(leads)
                 for lead in leads:
                     if not db.is_duplicate(lead.get("url"), lead.get("title")):
-                        db.add_lead(
+                        saved = db.add_lead(
                             {
                                 "url": lead.get("url"),
                                 "title": lead.get("title"),
@@ -75,14 +87,21 @@ async def run_workflow(max_keywords: int | None = None):
                                 "description": lead.get("description", ""),
                                 "role": f"{lead.get('platform', '')} · {lead.get('company') or 'Lead'}",
                                 "stage": "New",
+                                "value": lead.get("budget_value") or 0,
+                                "budget_value": lead.get("budget_value") or 0,
+                                "country": lead.get("country") or "Remote",
                                 "notes": (lead.get("description") or "")[:500],
                                 "ai_score": lead.get("ai_score", 0),
                                 "category": lead.get("category"),
                                 "urgency": lead.get("urgency"),
                                 "skills": lead.get("skills", ""),
+                                "proposal_sent": "No",
+                                "follow_up": "",
+                                "review_status": "pending",
                             }
                         )
                         all_new_leads.append(lead)
+                        pending_saved.append(saved)
                         Notifier.notify_high_value(lead, runtime)
             await scraper.close()
         except Exception as e:
@@ -97,11 +116,10 @@ async def run_workflow(max_keywords: int | None = None):
                     pass
 
     if all_new_leads:
-        print(f"Found {len(all_new_leads)} new leads.")
-        try:
-            sheets.append_leads(all_new_leads)
-        except Exception as e:
-            errors.append(f"Google Sheets: {e}")
+        print(
+            f"Found {len(all_new_leads)} new leads "
+            f"(saved as pending — approve in Leads)."
+        )
 
         df = pd.DataFrame(all_new_leads)
         today = datetime.now().strftime("%Y_%m_%d")
@@ -122,8 +140,11 @@ async def run_workflow(max_keywords: int | None = None):
 
     return {
         "new_leads": len(all_new_leads),
+        "pending_leads": pending_saved,
+        "pending_lead_ids": [p["id"] for p in pending_saved],
         "listings_seen": listings_seen,
-        "keywords_used": len(keywords),
+        "keywords_used": len(search_terms),
+        "keywords": search_terms,
         "platforms": [s.platform_name for s in scrapers],
         "errors": errors,
         "started_at": started.isoformat(),

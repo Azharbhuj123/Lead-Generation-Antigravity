@@ -96,7 +96,12 @@ export default function OutreachPanel() {
   });
   const [logFilter, setLogFilter] = useState('All');
   const [expandedTmpl, setExpandedTmpl] = useState({});
-  const [ai, setAi] = useState({ loading: false, content: '', active: false });
+  const [ai, setAi] = useState({
+    loading: false,
+    content: '',
+    active: false,
+    error: false,
+  });
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -104,7 +109,9 @@ export default function OutreachPanel() {
   const leadOptions = useMemo(
     () => [
       { value: '', label: 'Pick from pipeline (optional)' },
-      ...state.leads.map((l) => ({
+      ...state.leads
+        .filter((l) => (l.review_status || 'approved') === 'approved')
+        .map((l) => ({
         value: String(l.id),
         label: `${l.name}${l.company ? ` · ${l.company}` : ''}`,
       })),
@@ -153,17 +160,20 @@ export default function OutreachPanel() {
       setFormError('Add a prospect name and pain point before generating.');
       return;
     }
-    setAi({ loading: true, content: '', active: true });
+    setAi({ loading: true, content: '', active: true, error: false });
     const { name, pain, channel } = writer;
     try {
       const result = await runAi('outreach_message', { name, pain, channel });
-      setAi({ loading: false, content: result.content, active: true });
+      setAi({ loading: false, content: result.content, active: true, error: false });
       showToast('success', 'Message ready', 'Copy it or log your send below.');
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'API error.',
+        content:
+          e.message ||
+          'AI is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
       showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
     }
@@ -385,6 +395,7 @@ export default function OutreachPanel() {
                   content={ai.content}
                   loading={ai.loading}
                   active={ai.active || ai.loading}
+                  error={ai.error}
                 />
                 {ai.content && !ai.loading && (
                   <button

@@ -1,5 +1,6 @@
 import CardSkeleton from './CardSkeleton';
 import LeadSkeletonList from './LeadSkeletonList';
+import SettingsSectionSkeleton from './SettingsSectionSkeleton';
 import StatsBarSkeleton from './StatsBarSkeleton';
 
 export function DashboardPageSkeleton() {
@@ -87,6 +88,39 @@ export function TrackerPageSkeleton() {
       <div className="tracker-grid-2">
         <CardSkeleton className="card tracker-card" lines={2} listRows={4} />
         <CardSkeleton className="card tracker-card tracker-reflect-card" lines={4} tall />
+      </div>
+    </div>
+  );
+}
+
+export function SettingsPageSkeleton() {
+  return (
+    <div
+      className="page-skeleton page-skeleton--settings"
+      aria-busy="true"
+      aria-label="Loading settings"
+    >
+      <div className="settings-layout settings-layout-skeleton">
+        <div
+          className="settings-status-card settings-status-skeleton"
+          aria-hidden="true"
+        >
+          <div className="skeleton-block settings-status-skeleton-icon" />
+          <div className="settings-status-skeleton-copy">
+            <div className="skeleton-line skeleton-line-title" />
+            <div className="skeleton-line skeleton-line-sub" />
+          </div>
+          <div className="skeleton-pill" />
+        </div>
+
+        <SettingsSectionSkeleton step={1} fields={3} keyCards={3} />
+        <SettingsSectionSkeleton step={2} fields={2} />
+        <SettingsSectionSkeleton step={3} groups={[2, 1, 3]} />
+
+        <div className="settings-save-bar settings-save-bar-skeleton" aria-hidden="true">
+          <div className="skeleton-line skeleton-line-sub settings-skel-save-hint" />
+          <div className="skeleton-block skeleton-btn" />
+        </div>
       </div>
     </div>
   );

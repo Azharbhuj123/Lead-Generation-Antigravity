@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psycopg2
 from psycopg2.extras import RealDictCursor
@@ -34,7 +34,23 @@ def _row_to_api(row):
         "category": row.get("category"),
         "urgency": row.get("urgency"),
         "skills": row.get("skills"),
+        "budget_value": float(row.get("budget_value") or row.get("value") or 0),
+        "country": row.get("country") or "Remote",
+        "proposal_sent": row.get("proposal_sent") or "No",
+        "follow_up": row.get("follow_up") or "",
+        "date_added": date_added.isoformat() if date_added else None,
+        "review_status": row.get("review_status") or "approved",
+        "deleted_at": (
+            row["deleted_at"].isoformat()
+            if row.get("deleted_at")
+            else None
+        ),
     }
+
+
+REVIEW_PENDING = "pending"
+REVIEW_APPROVED = "approved"
+REVIEW_DELETED = "deleted"
 
 
 class Database(SettingsMixin, WorkspaceMixin):
@@ -89,15 +105,80 @@ class Database(SettingsMixin, WorkspaceMixin):
                 "CREATE INDEX IF NOT EXISTS idx_leads_platform ON leads(platform)"
             )
         self.conn.commit()
+        self._migrate_leads_columns()
+
+    def _migrate_leads_columns(self):
+        """Add CRM columns formerly stored only in Google Sheets."""
+        columns = [
+            ("budget_value", "NUMERIC DEFAULT 0"),
+            ("country", "TEXT DEFAULT 'Remote'"),
+            ("proposal_sent", "TEXT DEFAULT 'No'"),
+            ("follow_up", "TEXT DEFAULT ''"),
+            ("review_status", "TEXT DEFAULT 'approved'"),
+            ("deleted_at", "TIMESTAMPTZ"),
+        ]
+        with self.conn.cursor() as cursor:
+            for name, typedef in columns:
+                cursor.execute(
+                    f"ALTER TABLE leads ADD COLUMN IF NOT EXISTS {name} {typedef}"
+                )
+            cursor.execute(
+                """
+                UPDATE leads
+                SET review_status = 'approved'
+                WHERE review_status IS NULL OR review_status = ''
+                """
+            )
+            cursor.execute(
+                """
+                CREATE INDEX IF NOT EXISTS idx_leads_review_status
+                ON leads(review_status)
+                """
+            )
+        self.conn.commit()
+        self.purge_expired_deleted()
+
+    def purge_expired_deleted(self) -> int:
+        """Permanently remove leads in deleted state for more than 24 hours."""
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM leads
+                WHERE review_status = %s
+                  AND deleted_at IS NOT NULL
+                  AND deleted_at < %s
+                RETURNING id
+                """,
+                (REVIEW_DELETED, cutoff),
+            )
+            removed = cursor.fetchall()
+        self.conn.commit()
+        if removed:
+            self.sync_kpi_leads_count()
+        return len(removed)
 
     def is_duplicate(self, url, title):
+        active = (REVIEW_PENDING, REVIEW_APPROVED)
         with self.conn.cursor() as cursor:
             if url:
-                cursor.execute("SELECT id FROM leads WHERE url = %s", (url,))
+                cursor.execute(
+                    """
+                    SELECT id FROM leads
+                    WHERE url = %s AND review_status = ANY(%s)
+                    """,
+                    (url, list(active)),
+                )
                 if cursor.fetchone():
                     return True
             if title:
-                cursor.execute("SELECT id FROM leads WHERE title = %s", (title,))
+                cursor.execute(
+                    """
+                    SELECT id FROM leads
+                    WHERE title = %s AND review_status = ANY(%s)
+                    """,
+                    (title, list(active)),
+                )
                 if cursor.fetchone():
                     return True
         return False
@@ -108,9 +189,10 @@ class Database(SettingsMixin, WorkspaceMixin):
                 """
                 INSERT INTO leads (
                     url, title, name, platform, company, description,
-                    role, stage, value, notes, ai_score, category, urgency, skills
+                    role, stage, value, notes, ai_score, category, urgency, skills,
+                    budget_value, country, proposal_sent, follow_up, review_status
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING *
                 """,
                 (
@@ -124,12 +206,21 @@ class Database(SettingsMixin, WorkspaceMixin):
                     lead_data.get("description"),
                     lead_data.get("role", ""),
                     lead_data.get("stage", "New"),
-                    lead_data.get("value", 0),
+                    lead_data.get("value")
+                    or lead_data.get("budget_value")
+                    or 0,
                     lead_data.get("notes", ""),
                     lead_data.get("ai_score", 0),
                     lead_data.get("category"),
                     lead_data.get("urgency"),
                     lead_data.get("skills"),
+                    lead_data.get("budget_value")
+                    or lead_data.get("value")
+                    or 0,
+                    lead_data.get("country") or "Remote",
+                    lead_data.get("proposal_sent") or "No",
+                    lead_data.get("follow_up") or "",
+                    lead_data.get("review_status") or REVIEW_APPROVED,
                 ),
             )
             row = cursor.fetchone()
@@ -137,12 +228,49 @@ class Database(SettingsMixin, WorkspaceMixin):
         self.sync_kpi_leads_count()
         return _row_to_api(row)
 
-    def get_all_leads(self):
+    def get_all_leads(self, review_status: str | None = None):
+        self.purge_expired_deleted()
+        query = "SELECT * FROM leads"
+        params: list = []
+        if review_status:
+            query += " WHERE review_status = %s"
+            params.append(review_status)
+        query += " ORDER BY date_added DESC"
+        with self.conn.cursor() as cursor:
+            cursor.execute(query, params)
+            rows = cursor.fetchall()
+        return [_row_to_api(row) for row in rows]
+
+    def get_leads_by_ids(self, lead_ids: list[int]):
+        if not lead_ids:
+            return []
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM leads ORDER BY date_added DESC"
+                "SELECT * FROM leads WHERE id = ANY(%s) ORDER BY date_added DESC",
+                (lead_ids,),
             )
             rows = cursor.fetchall()
+        return [_row_to_api(row) for row in rows]
+
+    def approve_leads(self, lead_ids: list[int]) -> list[dict]:
+        if not lead_ids:
+            return []
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE leads
+                SET review_status = %s,
+                    deleted_at = NULL,
+                    updated_at = NOW()
+                WHERE id = ANY(%s) AND review_status = %s
+                RETURNING *
+                """,
+                (REVIEW_APPROVED, lead_ids, REVIEW_PENDING),
+            )
+            rows = cursor.fetchall()
+        self.conn.commit()
+        if rows:
+            self.sync_kpi_leads_count()
         return [_row_to_api(row) for row in rows]
 
     def get_lead(self, lead_id):
@@ -167,6 +295,10 @@ class Database(SettingsMixin, WorkspaceMixin):
             "urgency",
             "skills",
             "url",
+            "budget_value",
+            "country",
+            "proposal_sent",
+            "follow_up",
         }
         fields = {k: v for k, v in updates.items() if k in allowed}
         if not fields:
@@ -191,16 +323,54 @@ class Database(SettingsMixin, WorkspaceMixin):
             self.sync_kpi_leads_count()
         return _row_to_api(row) if row else None
 
-    def delete_lead(self, lead_id):
+    def delete_lead(self, lead_id, permanent: bool = False):
+        if permanent:
+            with self.conn.cursor() as cursor:
+                cursor.execute(
+                    "DELETE FROM leads WHERE id = %s RETURNING id", (lead_id,)
+                )
+                deleted = cursor.fetchone()
+            self.conn.commit()
+            if deleted:
+                self.sync_kpi_leads_count()
+            return deleted is not None
+
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM leads WHERE id = %s RETURNING id", (lead_id,)
+                """
+                UPDATE leads
+                SET review_status = %s,
+                    deleted_at = NOW(),
+                    updated_at = NOW()
+                WHERE id = %s AND review_status != %s
+                RETURNING id
+                """,
+                (REVIEW_DELETED, lead_id, REVIEW_DELETED),
             )
             deleted = cursor.fetchone()
         self.conn.commit()
         if deleted:
             self.sync_kpi_leads_count()
         return deleted is not None
+
+    def restore_lead(self, lead_id: int) -> dict | None:
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                """
+                UPDATE leads
+                SET review_status = %s,
+                    deleted_at = NULL,
+                    updated_at = NOW()
+                WHERE id = %s AND review_status = %s
+                RETURNING *
+                """,
+                (REVIEW_APPROVED, lead_id, REVIEW_DELETED),
+            )
+            row = cursor.fetchone()
+        self.conn.commit()
+        if row:
+            self.sync_kpi_leads_count()
+        return _row_to_api(row) if row else None
 
     def close(self):
         if self.conn and not self.conn.closed:

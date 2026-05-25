@@ -109,11 +109,6 @@ CORS_ORIGINS = [
 # Set to 0 in .env to search all KEYWORDS from the API button.
 SCRAPE_UI_MAX_KEYWORDS = int(os.getenv("SCRAPE_UI_MAX_KEYWORDS", "5"))
 
-# Google Sheets Configuration
-# Ensure you have service_account.json in the root directory
-GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID")
-GOOGLE_SHEET_NAME = "Leads"
-
 # Growth OS v3
 APP_VERSION = "3.0.0"
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")

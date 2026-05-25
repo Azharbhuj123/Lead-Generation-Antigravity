@@ -1,4 +1,5 @@
 import Badge from '../Badge';
+import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
 import { formatValue, getStageBadgeClass } from '../../utils/helpers';
 
@@ -18,11 +19,105 @@ function scoreClass(score) {
   return '';
 }
 
-export default function LeadCard({ lead, onView, onEdit, onAdvance, onDelete }) {
+function LeadCardActions({
+  lead,
+  isDeleted,
+  isPending,
+  onView,
+  onEdit,
+  onAdvance,
+  onApprove,
+  onRestore,
+  onDelete,
+}) {
+  return (
+    <div
+      className="lead-card-actions"
+      role="group"
+      aria-label={`Actions for ${lead.name}`}
+    >
+      <IconButton icon="eye" label="View details" onClick={onView} />
+      {!isPending && !isDeleted && (
+        <>
+          <IconButton icon="pencil" label="Edit lead" onClick={onEdit} />
+          <IconButton
+            icon="chevron-right"
+            label="Advance to next stage"
+            onClick={onAdvance}
+          />
+        </>
+      )}
+      {isPending && onApprove && (
+        <button
+          type="button"
+          className="btn btn-sm btn-accent"
+          onClick={(e) => {
+            e.stopPropagation();
+            onApprove();
+          }}
+        >
+          Approve
+        </button>
+      )}
+      {isDeleted && onRestore && (
+        <button
+          type="button"
+          className="btn btn-sm btn-accent btn-with-icon"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRestore();
+          }}
+        >
+          <Icon name="refresh-cw" size={14} />
+          Restore
+        </button>
+      )}
+      {!isDeleted && (
+        <IconButton
+          icon="trash"
+          label="Delete lead"
+          onClick={onDelete}
+          variant="btn-danger"
+        />
+      )}
+    </div>
+  );
+}
+
+export default function LeadCard({
+  lead,
+  onView,
+  onEdit,
+  onAdvance,
+  onDelete,
+  onApprove,
+  onRestore,
+  deletedHint,
+  reviewMode,
+}) {
   const badgeVariant = getStageBadgeClass(lead.stage).replace('badge-', '');
 
+  const isDeleted = reviewMode === 'deleted';
+  const isPending = reviewMode === 'pending';
+
+  const actions = (
+    <LeadCardActions
+      lead={lead}
+      isDeleted={isDeleted}
+      isPending={isPending}
+      onView={onView}
+      onEdit={onEdit}
+      onAdvance={onAdvance}
+      onApprove={onApprove}
+      onRestore={onRestore}
+      onDelete={onDelete}
+    />
+  );
+
   return (
-    <article className="lead-card">
+    <article
+      className={`lead-card ${isDeleted ? 'lead-card--deleted' : ''}`}
+    >
       <button
         type="button"
         className="lead-card-avatar"
@@ -60,21 +155,16 @@ export default function LeadCard({ lead, onView, onEdit, onAdvance, onDelete }) 
         <span className="lead-card-value">{formatValue(lead.value)}</span>
       </div>
 
-      <div className="lead-card-actions" role="group" aria-label={`Actions for ${lead.name}`}>
-        <IconButton icon="eye" label="View details" onClick={onView} />
-        <IconButton icon="pencil" label="Edit lead" onClick={onEdit} />
-        <IconButton
-          icon="chevron-right"
-          label="Advance to next stage"
-          onClick={onAdvance}
-        />
-        <IconButton
-          icon="trash"
-          label="Delete lead"
-          onClick={onDelete}
-          variant="btn-danger"
-        />
-      </div>
+      {isDeleted ? (
+        <div className="lead-card-footer">
+          {deletedHint && (
+            <p className="lead-deleted-hint">{deletedHint}</p>
+          )}
+          {actions}
+        </div>
+      ) : (
+        actions
+      )}
     </article>
   );
 }

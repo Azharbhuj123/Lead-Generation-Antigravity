@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { fetchGoogleModels } from '../../services/api';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
 import Icon from '../ui/Icon';
 import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
+import { SettingsPageSkeleton } from '../ui/PageSkeleton';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 
@@ -14,6 +16,50 @@ const PROVIDER_LABELS = {
   openai: 'OpenAI',
   google: 'Google Gemini',
 };
+
+const DEPRECATED_GOOGLE_MODELS = new Set([
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-1.5-flash-8b',
+  'gemini-1.5-flash-latest',
+  'gemini-1.5-pro-latest',
+]);
+
+function normalizeGoogleModelId(modelId) {
+  if (!modelId || !DEPRECATED_GOOGLE_MODELS.has(modelId)) return modelId;
+  return 'gemini-2.5-flash';
+}
+
+const SECRET_FORM_KEYS = [
+  'anthropic_api_key',
+  'openai_api_key',
+  'google_api_key',
+  'telegram_bot_token',
+  'telegram_chat_id',
+  'slack_webhook_url',
+  'gmail_app_password',
+];
+
+function buildSavePayload(form) {
+  const payload = {
+    ai_provider: form.ai_provider,
+    ai_model: form.ai_model,
+    ai_max_tokens: String(form.ai_max_tokens ?? ''),
+    scrape_ui_max_keywords: String(form.scrape_ui_max_keywords ?? ''),
+    google_sheet_id: String(form.google_sheet_id ?? ''),
+    notification_email: String(form.notification_email ?? ''),
+    gmail_user: String(form.gmail_user ?? ''),
+  };
+
+  for (const key of SECRET_FORM_KEYS) {
+    const value = String(form[key] ?? '').trim();
+    if (!value) continue;
+    if (/^•+$/.test(value) || value.startsWith('••••')) continue;
+    payload[key] = value;
+  }
+
+  return payload;
+}
 
 function settingValue(settings, key) {
   const entry = settings?.[key];
@@ -116,6 +162,8 @@ export default function SettingsPanel() {
   const {
     settings,
     settingsLoading,
+    settingsRefreshing,
+    settingsSaving,
     settingsError,
     agents,
     aiProvider,
@@ -126,19 +174,26 @@ export default function SettingsPanel() {
   } = useApp();
 
   const [form, setForm] = useState({});
-  const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState(null);
   const [saveError, setSaveError] = useState(null);
+  const [googleLiveModels, setGoogleLiveModels] = useState([]);
+  const [googleModelsLoading, setGoogleModelsLoading] = useState(false);
+  const [googleModelsError, setGoogleModelsError] = useState(null);
 
   const syncForm = useCallback(() => {
     if (!settings) return;
+    const provider =
+      settingValue(settings, 'ai_provider') || aiProvider || 'anthropic';
+    let model = settingValue(settings, 'ai_model') || aiModel || '';
+    if (provider === 'google') {
+      model = normalizeGoogleModelId(model);
+    }
     setForm({
-      ai_provider: settingValue(settings, 'ai_provider') || aiProvider || 'anthropic',
-      ai_model: settingValue(settings, 'ai_model') || aiModel || '',
+      ai_provider: provider,
+      ai_model: model,
       ai_max_tokens: settingValue(settings, 'ai_max_tokens') || '1200',
       scrape_ui_max_keywords:
         settingValue(settings, 'scrape_ui_max_keywords') || '5',
-      google_sheet_id: settingValue(settings, 'google_sheet_id'),
       notification_email: settingValue(settings, 'notification_email'),
       anthropic_api_key: '',
       openai_api_key: '',
@@ -164,14 +219,60 @@ export default function SettingsPanel() {
     [agents]
   );
 
+  const googleKeySaved = isSecretSaved(settings, 'google_api_key');
+
+  useEffect(() => {
+    if (form.ai_provider !== 'google' || !googleKeySaved) {
+      setGoogleLiveModels([]);
+      setGoogleModelsError(null);
+      return;
+    }
+    let cancelled = false;
+    setGoogleModelsLoading(true);
+    setGoogleModelsError(null);
+    fetchGoogleModels()
+      .then((models) => {
+        if (!cancelled) setGoogleLiveModels(models);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setGoogleLiveModels([]);
+          setGoogleModelsError(e.message || 'Could not list Gemini models.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setGoogleModelsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [form.ai_provider, googleKeySaved, settings]);
+
   const modelOptions = useMemo(() => {
     const agent = (agents || []).find((a) => a.id === form.ai_provider);
     if (!agent?.models?.length) return [];
+
+    if (form.ai_provider === 'google' && googleLiveModels.length > 0) {
+      const seen = new Set();
+      const merged = [];
+      for (const m of googleLiveModels) {
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
+        merged.push({ value: m.id, label: m.label || m.id });
+      }
+      for (const m of agent.models) {
+        if (seen.has(m.id)) continue;
+        seen.add(m.id);
+        merged.push({ value: m.id, label: m.label });
+      }
+      return merged;
+    }
+
     return agent.models.map((m) => ({
       value: m.id,
       label: m.label,
     }));
-  }, [agents, form.ai_provider]);
+  }, [agents, form.ai_provider, googleLiveModels]);
 
   const activeAgent = (agents || []).find((a) => a.id === form.ai_provider);
   const providerLabel =
@@ -192,16 +293,34 @@ export default function SettingsPanel() {
     });
   };
 
+  const formBusy = settingsSaving || settingsLoading || settingsRefreshing;
+
   const handleSave = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    if (formBusy) return;
+
+    const payload = buildSavePayload(form);
+    const activeKey = activeAgent?.key_field;
+    const newKey = activeKey ? String(form[activeKey] ?? '').trim() : '';
+    const hasNewActiveKey =
+      newKey && !/^•+$/.test(newKey) && !newKey.startsWith('••••');
+
+    if (activeKey && hasNewActiveKey && !payload[activeKey]) {
+      setSaveError(
+        `Could not send ${providerLabel} API key. Paste the full key again (no spaces or bullets).`
+      );
+      return;
+    }
+
     setSaveError(null);
     setSaveMessage(null);
     try {
-      await saveSettings({ ...form });
+      const res = await saveSettings(payload);
       setSaveMessage('Settings saved securely to the database.');
       setForm((f) => ({
         ...f,
+        ai_provider: res.active_provider || f.ai_provider,
+        ai_model: res.active_model || f.ai_model,
         anthropic_api_key: '',
         openai_api_key: '',
         google_api_key: '',
@@ -212,8 +331,6 @@ export default function SettingsPanel() {
       }));
     } catch (err) {
       setSaveError(err.message || 'Failed to save settings');
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -231,10 +348,7 @@ export default function SettingsPanel() {
           icon={META.icon}
           subtitle={META.subtitle}
         />
-        <div className="settings-loading">
-          <Spinner />
-          <p>Loading settings…</p>
-        </div>
+        <SettingsPageSkeleton />
       </div>
     );
   }
@@ -250,10 +364,16 @@ export default function SettingsPanel() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => refreshSettings()}
+            onClick={() => refreshSettings({ initial: false })}
+            disabled={formBusy}
+            aria-busy={settingsRefreshing}
           >
-            <Icon name="refresh-cw" size={14} />
-            Refresh
+            {settingsRefreshing ? (
+              <Spinner size="sm" />
+            ) : (
+              <Icon name="refresh-cw" size={14} />
+            )}
+            {settingsRefreshing ? 'Refreshing…' : 'Refresh'}
           </button>
         }
       />
@@ -296,7 +416,11 @@ export default function SettingsPanel() {
           </div>
         </div>
 
-        <form className="settings-form" onSubmit={handleSave}>
+        <form
+          className={`settings-form ${formBusy ? 'settings-form--busy' : ''}`}
+          onSubmit={handleSave}
+        >
+          <fieldset className="settings-form-fieldset" disabled={formBusy}>
           <SettingsSection
             step={1}
             icon="sparkles"
@@ -328,6 +452,88 @@ export default function SettingsPanel() {
                 onChange={(v) => onField('ai_max_tokens', v)}
                 type="number"
               />
+            </div>
+
+            {form.ai_provider === 'google' && activeAgent?.free_tier_note && (
+              <AlertBanner
+                type="info"
+                title="Gemini free API (testing)"
+                message={activeAgent.free_tier_note}
+              />
+            )}
+
+            {form.ai_provider === 'google' && googleModelsLoading && (
+              <p className="settings-hint settings-hint-inline">
+                <Spinner size="sm" /> Loading models from your Google API key…
+              </p>
+            )}
+            {form.ai_provider === 'google' && googleModelsError && (
+              <AlertBanner
+                type="warning"
+                title="Could not refresh live model list"
+                message={googleModelsError}
+              />
+            )}
+
+            <div className="settings-agents-catalog" aria-label="All AI agents">
+              <p className="settings-subheading">All AI agents &amp; models</p>
+              <p className="settings-hint">
+                Every panel (Dashboard brief, Lead scoring, Outreach, Content, etc.)
+                uses the active provider and model below.
+              </p>
+              <div className="settings-agents-grid">
+                {(agents || []).map((agent) => {
+                  const isActive = form.ai_provider === agent.id;
+                  const keySaved = isSecretSaved(settings, agent.key_field);
+                  return (
+                    <article
+                      key={agent.id}
+                      className={`settings-agent-card ${isActive ? 'active' : ''}`}
+                    >
+                      <header className="settings-agent-card-head">
+                        <h3 className="settings-agent-card-title">{agent.label}</h3>
+                        <div className="settings-agent-card-badges">
+                          {isActive && (
+                            <span className="settings-agent-badge active">Active</span>
+                          )}
+                          <span
+                            className={`settings-agent-badge ${keySaved ? 'on' : ''}`}
+                          >
+                            {keySaved ? 'Key saved' : 'No key'}
+                          </span>
+                        </div>
+                      </header>
+                      {agent.free_tier_note && (
+                        <p className="settings-agent-note">{agent.free_tier_note}</p>
+                      )}
+                      <p className="settings-agent-default">
+                        Default:{' '}
+                        <code>{agent.default_model}</code>
+                      </p>
+                      <ul className="settings-agent-models">
+                        {(agent.models || []).map((m) => (
+                          <li key={m.id}>
+                            <span>{m.label}</span>
+                            <code>{m.id}</code>
+                            {form.ai_model === m.id && isActive && (
+                              <span className="settings-agent-model-pick">Selected</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      {isActive && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => onField('ai_model', agent.default_model)}
+                        >
+                          Use default model
+                        </button>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="settings-provider-keys">
@@ -377,8 +583,8 @@ export default function SettingsPanel() {
           <SettingsSection
             step={2}
             icon="download"
-            title="Scraper & Google Sheets"
-            description="Controls how many keywords run when you fetch leads from the UI, and where exports go."
+            title="Scraper"
+            description="Controls how many keywords run when you fetch leads. All leads are stored in your PostgreSQL database — view and edit them in the Leads tab."
           >
             <div className="settings-grid settings-grid-2">
               <TextInput
@@ -388,14 +594,6 @@ export default function SettingsPanel() {
                 value={form.scrape_ui_max_keywords}
                 onChange={(v) => onField('scrape_ui_max_keywords', v)}
                 type="number"
-              />
-              <TextInput
-                id="google_sheet_id"
-                label="Google Sheet ID"
-                hint="From the spreadsheet URL between /d/ and /edit"
-                value={form.google_sheet_id}
-                onChange={(v) => onField('google_sheet_id', v)}
-                placeholder="e.g. 1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgVE2upms"
               />
             </div>
           </SettingsSection>
@@ -480,16 +678,21 @@ export default function SettingsPanel() {
             </div>
           </SettingsSection>
 
+          </fieldset>
+
           <div className="settings-save-bar">
             <p className="settings-save-hint">
-              Changes apply after save. Secret fields left blank are not overwritten.
+              {settingsSaving
+                ? 'Saving API keys and preferences…'
+                : 'Changes apply after save. Secret fields left blank are not overwritten.'}
             </p>
             <button
               type="submit"
               className="btn btn-primary"
-              disabled={saving}
+              disabled={formBusy}
+              aria-busy={settingsSaving}
             >
-              {saving ? (
+              {settingsSaving ? (
                 <>
                   <Spinner size="sm" />
                   Saving…

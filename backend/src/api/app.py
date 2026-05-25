@@ -27,6 +27,9 @@ _scrape_state: dict[str, Any] = {
 async def lifespan(_app: FastAPI):
     try:
         db = Database()
+        purged = db.purge_expired_deleted()
+        if purged:
+            print(f"[startup] Purged {purged} lead(s) deleted over 24h ago.")
         db.close()
     except RuntimeError as e:
         print(f"\n[startup] Database configuration error:\n{e}\n")
@@ -62,6 +65,10 @@ class LeadCreate(BaseModel):
     category: Optional[str] = None
     urgency: Optional[str] = None
     skills: Optional[str] = None
+    budget_value: Optional[float] = None
+    country: Optional[str] = None
+    proposal_sent: Optional[str] = None
+    follow_up: Optional[str] = None
 
 
 class LeadUpdate(BaseModel):
@@ -79,6 +86,19 @@ class LeadUpdate(BaseModel):
     category: Optional[str] = None
     urgency: Optional[str] = None
     skills: Optional[str] = None
+    budget_value: Optional[float] = None
+    country: Optional[str] = None
+    proposal_sent: Optional[str] = None
+    follow_up: Optional[str] = None
+
+
+class ScrapeRunBody(BaseModel):
+    keywords: Optional[list[str]] = None
+    max_keywords: Optional[int] = None
+
+
+class ApproveLeadsBody(BaseModel):
+    ids: list[int]
 
 
 class ScrapeStatus(BaseModel):
@@ -87,6 +107,8 @@ class ScrapeStatus(BaseModel):
     new_leads: int = 0
     listings_seen: int = 0
     keywords_used: int = 0
+    pending_leads: list[dict[str, Any]] = []
+    pending_lead_ids: list[int] = []
     last_error: Optional[str] = None
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
@@ -137,13 +159,18 @@ def _build_scrape_status(message: Optional[str] = None) -> ScrapeStatus:
         new_leads=result.get("new_leads", 0),
         listings_seen=result.get("listings_seen", 0),
         keywords_used=result.get("keywords_used", 0),
+        pending_leads=result.get("pending_leads", []),
+        pending_lead_ids=result.get("pending_lead_ids", []),
         last_error=_scrape_state.get("last_error"),
         started_at=_scrape_state.get("started_at"),
         finished_at=_scrape_state.get("finished_at"),
     )
 
 
-async def _run_scrape_job(max_keywords: int):
+async def _run_scrape_job(
+    max_keywords: int | None = None,
+    keywords: list[str] | None = None,
+):
     _scrape_state["running"] = True
     _scrape_state["last_error"] = None
     _scrape_state["last_result"] = None
@@ -151,7 +178,10 @@ async def _run_scrape_job(max_keywords: int):
     _scrape_state["finished_at"] = None
 
     try:
-        result = await run_workflow(max_keywords=max_keywords)
+        result = await run_workflow(
+            max_keywords=max_keywords,
+            keywords=keywords,
+        )
         _scrape_state["last_result"] = result
         print(
             f"[scrape] finished: {result.get('new_leads', 0)} new, "
@@ -181,10 +211,41 @@ def health():
 
 
 @app.get("/api/leads")
-def list_leads():
+def list_leads(
+    review_status: Optional[str] = Query(
+        None,
+        description="Filter by review_status: pending, approved, or deleted",
+    ),
+):
     db = _get_db()
     try:
-        return {"leads": db.get_all_leads()}
+        if review_status and review_status not in (
+            "pending",
+            "approved",
+            "deleted",
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="review_status must be pending, approved, or deleted",
+            )
+        return {"leads": db.get_all_leads(review_status=review_status)}
+    finally:
+        db.close()
+
+
+@app.get("/api/scrape/keywords")
+def scrape_keywords():
+    return {"keywords": KEYWORDS}
+
+
+@app.post("/api/leads/approve")
+def approve_leads(body: ApproveLeadsBody):
+    if not body.ids:
+        raise HTTPException(status_code=400, detail="No lead ids provided")
+    db = _get_db()
+    try:
+        approved = db.approve_leads(body.ids)
+        return {"ok": True, "approved": approved, "count": len(approved)}
     finally:
         db.close()
 
@@ -220,6 +281,10 @@ def create_lead(body: LeadCreate):
             "category": body.category,
             "urgency": body.urgency,
             "skills": body.skills,
+            "budget_value": body.budget_value if body.budget_value is not None else body.value,
+            "country": body.country or "Remote",
+            "proposal_sent": body.proposal_sent or "No",
+            "follow_up": body.follow_up or "",
         }
         if body.url and db.is_duplicate(body.url, payload["title"]):
             raise HTTPException(status_code=409, detail="Lead already exists")
@@ -242,23 +307,45 @@ def update_lead(lead_id: int, body: LeadUpdate):
 
 
 @app.delete("/api/leads/{lead_id}")
-def delete_lead(lead_id: int):
+def delete_lead(
+    lead_id: int,
+    permanent: bool = Query(
+        False,
+        description="If true, permanently delete (only for already-deleted leads)",
+    ),
+):
     db = _get_db()
     try:
-        if not db.delete_lead(lead_id):
+        if not db.delete_lead(lead_id, permanent=permanent):
             raise HTTPException(status_code=404, detail="Lead not found")
-        return {"ok": True}
+        return {"ok": True, "soft": not permanent}
+    finally:
+        db.close()
+
+
+@app.post("/api/leads/{lead_id}/restore")
+def restore_lead(lead_id: int):
+    db = _get_db()
+    try:
+        lead = db.restore_lead(lead_id)
+        if not lead:
+            raise HTTPException(
+                status_code=404,
+                detail="Lead not found or not in deleted state",
+            )
+        return lead
     finally:
         db.close()
 
 
 @app.post("/api/scrape/run", response_model=ScrapeStatus)
 async def trigger_scrape(
+    body: ScrapeRunBody | None = None,
     max_keywords: Optional[int] = Query(
         None,
         ge=0,
         le=len(KEYWORDS),
-        description="Keywords per platform (0 = all). Default from SCRAPE_UI_MAX_KEYWORDS.",
+        description="Legacy: keywords per platform when body.keywords omitted",
     ),
 ):
     if _scrape_state["running"]:
@@ -270,14 +357,30 @@ async def trigger_scrape(
     if dep_error:
         raise HTTPException(status_code=503, detail=dep_error)
 
-    limit = _scrape_keyword_default() if max_keywords is None else max_keywords
-    kw_label = "all" if limit <= 0 else str(limit)
+    kw_list = body.keywords if body and body.keywords else None
+    limit = None
+    if not kw_list:
+        limit = (
+            body.max_keywords
+            if body and body.max_keywords is not None
+            else max_keywords
+        )
+        if limit is None:
+            limit = _scrape_keyword_default()
+        kw_label = "all" if limit <= 0 else str(limit)
+        msg = f"Scraper started — searching {kw_label} keywords on RemoteOK & Bark."
+    else:
+        kw_label = str(len(kw_list))
+        msg = (
+            f"Scraper started — {kw_label} keyword(s) on RemoteOK & Bark. "
+            "Results will appear as pending for your approval."
+        )
 
-    _scrape_state["task"] = asyncio.create_task(_run_scrape_job(limit))
-
-    return _build_scrape_status(
-        f"Scraper started — searching {kw_label} keywords on RemoteOK & Bark."
+    _scrape_state["task"] = asyncio.create_task(
+        _run_scrape_job(max_keywords=limit, keywords=kw_list)
     )
+
+    return _build_scrape_status(msg)
 
 
 @app.get("/api/scrape/status", response_model=ScrapeStatus)

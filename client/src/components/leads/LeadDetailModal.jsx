@@ -20,8 +20,18 @@ function leadInitials(name) {
   return name.slice(0, 2).toUpperCase();
 }
 
-export default function LeadDetailModal({ lead, onClose, onEdit, onDelete }) {
+export default function LeadDetailModal({
+  lead,
+  onClose,
+  onEdit,
+  onDelete,
+  onRestore,
+  reviewStatus,
+  deletedHint,
+}) {
   if (!lead) return null;
+
+  const isDeleted = reviewStatus === 'deleted';
 
   return (
     <div
@@ -90,25 +100,48 @@ export default function LeadDetailModal({ lead, onClose, onEdit, onDelete }) {
               <DetailRow label="Source">No URL on file</DetailRow>
             )}
           </div>
+          {isDeleted && deletedHint && (
+            <p className="lead-deleted-hint lead-detail-deleted-hint">{deletedHint}</p>
+          )}
         </div>
 
         <div className="modal-footer">
-          <button
-            type="button"
-            className="btn btn-danger btn-with-icon"
-            onClick={() => onDelete(lead)}
-          >
-            <Icon name="trash" size={16} />
-            Delete
-          </button>
-          <button
-            type="button"
-            className="btn btn-accent btn-with-icon"
-            onClick={() => onEdit(lead)}
-          >
-            <Icon name="pencil" size={16} />
-            Edit lead
-          </button>
+          {isDeleted ? (
+            <>
+              {onRestore && (
+                <button
+                  type="button"
+                  className="btn btn-accent btn-with-icon"
+                  onClick={() => onRestore(lead)}
+                >
+                  <Icon name="refresh-cw" size={16} />
+                  Restore to pipeline
+                </button>
+              )}
+              <button type="button" className="btn" onClick={onClose}>
+                Close
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-danger btn-with-icon"
+                onClick={() => onDelete(lead)}
+              >
+                <Icon name="trash" size={16} />
+                Delete
+              </button>
+              <button
+                type="button"
+                className="btn btn-accent btn-with-icon"
+                onClick={() => onEdit(lead)}
+              >
+                <Icon name="pencil" size={16} />
+                Edit lead
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

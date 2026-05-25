@@ -12,7 +12,16 @@ import LeadCard from '../leads/LeadCard';
 import LeadDetailModal from '../leads/LeadDetailModal';
 import LeadFormModal from '../leads/LeadFormModal';
 import LeadsStatsBar from '../leads/LeadsStatsBar';
+import ScrapeLeadsModal from '../leads/ScrapeLeadsModal';
 import { useApp } from '../../context/AppContext';
+import { fetchScrapeKeywords } from '../../services/api';
+import {
+  deletedPurgeHint,
+  REVIEW_APPROVED,
+  REVIEW_DELETED,
+  REVIEW_PENDING,
+  splitLeadsByReview,
+} from '../../utils/leadReview';
 import {
   EMPTY_LEAD_FORM,
   filterAndSortLeads,
@@ -39,6 +48,7 @@ export default function LeadsPanel() {
     editLead,
     advanceLead,
     removeLead,
+    restoreLead,
     runAi,
     leadsLoading,
     leadsError,
@@ -46,9 +56,15 @@ export default function LeadsPanel() {
     scrapeStatus,
     refreshLeads,
     triggerScraper,
+    approveLeads,
   } = useApp();
 
   const [panelMode, setPanelMode] = useState(null);
+  const [scrapeModalOpen, setScrapeModalOpen] = useState(false);
+  const [scrapeKeywords, setScrapeKeywords] = useState([]);
+  const [keywordsLoading, setKeywordsLoading] = useState(false);
+  const [activeReviewTab, setActiveReviewTab] = useState(REVIEW_APPROVED);
+  const [scrapePendingPreview, setScrapePendingPreview] = useState([]);
   const [viewLead, setViewLead] = useState(null);
   const [editId, setEditId] = useState(null);
   const [createForm, setCreateForm] = useState({ ...EMPTY_LEAD_FORM });
@@ -62,25 +78,46 @@ export default function LeadsPanel() {
 
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [ai, setAi] = useState({ loading: false, content: '', active: false });
+  const [ai, setAi] = useState({
+    loading: false,
+    content: '',
+    active: false,
+    error: false,
+  });
   const [toast, setToast] = useState(null);
   const [scrapeFinishedHandled, setScrapeFinishedHandled] = useState(false);
 
+  const { approved, pending, deleted } = useMemo(
+    () => splitLeadsByReview(state.leads),
+    [state.leads]
+  );
+
+  const tabLeads = useMemo(() => {
+    if (activeReviewTab === REVIEW_PENDING) return pending;
+    if (activeReviewTab === REVIEW_DELETED) return deleted;
+    return approved;
+  }, [activeReviewTab, approved, pending, deleted]);
+
   const platforms = useMemo(() => {
-    const set = new Set(state.leads.map((l) => l.platform || 'Manual'));
+    const set = new Set(tabLeads.map((l) => l.platform || 'Manual'));
     return ['All', ...Array.from(set).sort()];
-  }, [state.leads]);
+  }, [tabLeads]);
 
   const leads = useMemo(
     () =>
-      filterAndSortLeads(state.leads, {
+      filterAndSortLeads(tabLeads, {
         search,
         stage: stageFilter,
         platform: platformFilter,
         sort,
       }),
-    [state.leads, search, stageFilter, platformFilter, sort]
+    [tabLeads, search, stageFilter, platformFilter, sort]
   );
+
+  const pendingForModal = useMemo(() => {
+    if (scrapePendingPreview.length) return scrapePendingPreview;
+    return pending;
+  }, [scrapePendingPreview, pending]);
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -133,10 +170,12 @@ export default function LeadsPanel() {
       return;
     }
     if (scrapeStatus.new_leads > 0) {
+      setScrapePendingPreview(scrapeStatus.pending_leads || []);
+      setActiveReviewTab(REVIEW_PENDING);
       showToast(
         'success',
-        `Added ${scrapeStatus.new_leads} new lead(s) to your pipeline.`,
-        'Fetch complete'
+        `${scrapeStatus.new_leads} lead(s) ready for review in Pending.`,
+        'Scrape complete'
       );
     } else if (scrapeStatus.finished_at) {
       showToast(
@@ -227,9 +266,72 @@ export default function LeadsPanel() {
     setPanelMode(null);
     try {
       await removeLead(lead.id);
-      showToast('success', `"${lead.name}" was removed.`);
+      showToast(
+        'success',
+        `"${lead.name}" moved to Deleted. ${deletedPurgeHint({ deleted_at: new Date().toISOString() })}`,
+        'Lead deleted'
+      );
     } catch (e) {
       showToast('error', e.message || 'Failed to delete lead.');
+    }
+  };
+
+  const handleRestore = async (lead) => {
+    setViewLead(null);
+    setPanelMode(null);
+    try {
+      await restoreLead(lead.id);
+      showToast(
+        'success',
+        `"${lead.name}" is back in your approved pipeline.`,
+        'Lead restored'
+      );
+      if (activeReviewTab === REVIEW_DELETED) {
+        setActiveReviewTab(REVIEW_APPROVED);
+      }
+    } catch (e) {
+      showToast('error', e.message || 'Failed to restore lead.');
+    }
+  };
+
+  const handleApproveOne = async (id) => {
+    try {
+      await approveLeads([id]);
+      setScrapePendingPreview((prev) => prev.filter((l) => l.id !== id));
+      showToast('success', 'Lead approved and added to your pipeline.');
+    } catch (e) {
+      showToast('error', e.message || 'Failed to approve lead.');
+    }
+  };
+
+  const handleApproveMany = async (ids) => {
+    await approveLeads(ids);
+    setScrapePendingPreview((prev) =>
+      prev.filter((l) => !ids.includes(l.id))
+    );
+  };
+
+  const handleRejectMany = async (ids) => {
+    for (const id of ids) {
+      await removeLead(id);
+    }
+    setScrapePendingPreview((prev) =>
+      prev.filter((l) => !ids.includes(l.id))
+    );
+    await refreshLeads();
+  };
+
+  const openScrapeModal = async () => {
+    setScrapeModalOpen(true);
+    setKeywordsLoading(true);
+    try {
+      const kws = await fetchScrapeKeywords();
+      setScrapeKeywords(kws);
+    } catch (e) {
+      showToast('error', e.message || 'Could not load keywords.');
+      setScrapeModalOpen(false);
+    } finally {
+      setKeywordsLoading(false);
     }
   };
 
@@ -242,38 +344,42 @@ export default function LeadsPanel() {
     }
   };
 
-  const handleScrape = async () => {
+  const handleScrape = () => {
+    setScrapeFinishedHandled(false);
+    setScrapePendingPreview([]);
+    openScrapeModal();
+  };
+
+  const handleStartScrape = async (keywords) => {
     setScrapeFinishedHandled(false);
     try {
-      const result = await triggerScraper();
-      showToast(
-        'info',
-        result.message ||
-          'Scraper started. This runs RemoteOK & Bark in the background.',
-        'Fetching leads'
-      );
+      return await triggerScraper({ keywords });
     } catch (e) {
       showToast('error', e.message || 'Could not start scraper.');
+      throw e;
     }
   };
 
   const aiScoreLeads = async () => {
-    const active = state.leads.filter(
+    const active = approved.filter(
       (l) => l.stage !== 'Closed Won' && l.stage !== 'Closed Lost'
     );
     if (!active.length) {
       showToast('warning', 'Add at least one active lead before running AI scoring.');
       return;
     }
-    setAi({ loading: true, content: '', active: true });
+    setAi({ loading: true, content: '', active: true, error: false });
     try {
       const result = await runAi('lead_scoring');
-      setAi({ loading: false, content: result.content, active: true });
+      setAi({ loading: false, content: result.content, active: true, error: false });
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'AI scoring unavailable. Check backend ANTHROPIC_API_KEY.',
+        content:
+          e.message ||
+          'AI scoring is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
     }
   };
@@ -281,7 +387,7 @@ export default function LeadsPanel() {
   const listBusy = leadsLoading || refreshing;
 
   const renderListContent = () => {
-    if (leadsError && !state.leads.length) {
+    if (leadsError && !tabLeads.length && !state.leads.length) {
       return (
         <EmptyState
           icon="!"
@@ -296,24 +402,55 @@ export default function LeadsPanel() {
     }
 
     if (!leads.length) {
-      if (state.leads.length === 0) {
+      if (tabLeads.length === 0) {
+        const emptyCopy = {
+          [REVIEW_APPROVED]: {
+            title: 'No approved leads yet',
+            description:
+              'Fetch leads from job boards (they start as Pending), approve them, or add prospects manually.',
+          },
+          [REVIEW_PENDING]: {
+            title: 'No pending leads',
+            description:
+              'Run a scrape to import new leads here for review before they join your pipeline.',
+          },
+          [REVIEW_DELETED]: {
+            title: 'No deleted leads',
+            description:
+              'Deleted leads appear here for 24 hours. Use Restore to return them to your approved pipeline.',
+          },
+        }[activeReviewTab];
         return (
           <EmptyState
             icon="◎"
-            title="Your pipeline is empty"
-            description="Import leads from job boards or add prospects manually to start tracking deals."
+            title={emptyCopy.title}
+            description={emptyCopy.description}
           >
-            <button
-              type="button"
-              className="btn btn-accent"
-              onClick={handleScrape}
-              disabled={scraperRunning}
-            >
-              {scraperRunning ? 'Scraping…' : 'Fetch new leads'}
-            </button>
-            <button type="button" className="btn" onClick={openCreate}>
-              Add lead manually
-            </button>
+            {activeReviewTab === REVIEW_APPROVED && (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={handleScrape}
+                  disabled={scraperRunning}
+                >
+                  Fetch leads
+                </button>
+                <button type="button" className="btn" onClick={openCreate}>
+                  Add lead manually
+                </button>
+              </>
+            )}
+            {activeReviewTab === REVIEW_PENDING && (
+              <button
+                type="button"
+                className="btn btn-accent"
+                onClick={handleScrape}
+                disabled={scraperRunning}
+              >
+                Fetch leads
+              </button>
+            )}
           </EmptyState>
         );
       }
@@ -322,7 +459,7 @@ export default function LeadsPanel() {
         <EmptyState
           icon="⌕"
           title="No matches"
-          description="Try adjusting search or filters to find leads in your pipeline."
+          description="Try adjusting search or filters in this tab."
         >
           <button type="button" className="btn btn-accent" onClick={clearFilters}>
             Clear filters
@@ -342,10 +479,26 @@ export default function LeadsPanel() {
           <LeadCard
             key={l.id}
             lead={l}
+            reviewMode={activeReviewTab}
+            deletedHint={
+              activeReviewTab === REVIEW_DELETED
+                ? deletedPurgeHint(l)
+                : undefined
+            }
             onView={() => openView(l)}
             onEdit={() => openEdit(l)}
             onAdvance={() => handleAdvance(l.id)}
+            onApprove={
+              activeReviewTab === REVIEW_PENDING
+                ? () => handleApproveOne(l.id)
+                : undefined
+            }
             onDelete={() => setDeleteTarget(l)}
+            onRestore={
+              activeReviewTab === REVIEW_DELETED
+                ? () => handleRestore(l)
+                : undefined
+            }
           />
         ))}
       </div>
@@ -392,7 +545,7 @@ export default function LeadsPanel() {
               type="button"
               className="btn btn-ai btn-with-icon"
               onClick={aiScoreLeads}
-              disabled={leadsLoading || !state.leads.length}
+              disabled={leadsLoading || !approved.length}
             >
               <Icon name="sparkles" size={16} />
               AI score
@@ -410,15 +563,20 @@ export default function LeadsPanel() {
       />
 
       <div className="content leads-page-content">
-        {scraperRunning && (
+        {pending.length > 0 && activeReviewTab !== REVIEW_PENDING && (
           <AlertBanner
-            type="info"
-            title="Fetching leads from job boards"
-            message={
-              scrapeStatus?.message ||
-              'Running backend scraper (RemoteOK & Bark). The list will refresh when done.'
+            type="warning"
+            title={`${pending.length} lead(s) awaiting approval`}
+            message="Review pending leads before they appear in your approved pipeline."
+            action={
+              <button
+                type="button"
+                className="btn btn-sm btn-accent"
+                onClick={() => setActiveReviewTab(REVIEW_PENDING)}
+              >
+                Review pending
+              </button>
             }
-            action={<Spinner size="sm" />}
           />
         )}
 
@@ -450,10 +608,43 @@ export default function LeadsPanel() {
         ) : (
           <>
             <LeadsStatsBar
-              leads={state.leads}
+              leads={approved}
               filteredCount={leads.length}
               loading={false}
             />
+
+            <div className="leads-review-tabs" role="tablist" aria-label="Lead review status">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeReviewTab === REVIEW_APPROVED}
+                className={`leads-review-tab ${activeReviewTab === REVIEW_APPROVED ? 'is-active' : ''}`}
+                onClick={() => setActiveReviewTab(REVIEW_APPROVED)}
+              >
+                Approved
+                <span className="leads-review-tab-badge">{approved.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeReviewTab === REVIEW_PENDING}
+                className={`leads-review-tab leads-review-tab--pending ${activeReviewTab === REVIEW_PENDING ? 'is-active' : ''}`}
+                onClick={() => setActiveReviewTab(REVIEW_PENDING)}
+              >
+                Pending
+                <span className="leads-review-tab-badge">{pending.length}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeReviewTab === REVIEW_DELETED}
+                className={`leads-review-tab leads-review-tab--deleted ${activeReviewTab === REVIEW_DELETED ? 'is-active' : ''}`}
+                onClick={() => setActiveReviewTab(REVIEW_DELETED)}
+              >
+                Deleted
+                <span className="leads-review-tab-badge">{deleted.length}</span>
+              </button>
+            </div>
 
             <section className="card leads-list-card">
               <div className="leads-toolbar">
@@ -501,9 +692,22 @@ export default function LeadsPanel() {
 
               <div className="leads-list-header">
                 <h2 className="card-title leads-list-title">
-                  Pipeline
+                  {activeReviewTab === REVIEW_APPROVED && 'Approved pipeline'}
+                  {activeReviewTab === REVIEW_PENDING && 'Pending review'}
+                  {activeReviewTab === REVIEW_DELETED && 'Deleted'}
                   <span className="leads-count-badge">{leads.length}</span>
                 </h2>
+                {activeReviewTab === REVIEW_PENDING && pending.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-accent"
+                    onClick={() =>
+                      handleApproveMany(pending.map((l) => l.id))
+                    }
+                  >
+                    Approve all pending
+                  </button>
+                )}
               </div>
 
               {renderListContent()}
@@ -516,6 +720,7 @@ export default function LeadsPanel() {
           content={ai.content}
           loading={ai.loading}
           active={ai.active}
+          error={ai.error}
         />
       </div>
 
@@ -546,18 +751,45 @@ export default function LeadsPanel() {
       {panelMode === 'view' && viewLead && (
         <LeadDetailModal
           lead={viewLead}
+          reviewStatus={viewLead.review_status}
+          deletedHint={
+            viewLead.review_status === REVIEW_DELETED
+              ? deletedPurgeHint(viewLead)
+              : undefined
+          }
           onClose={closePanels}
           onEdit={(lead) => openEdit(lead)}
           onDelete={(lead) => setDeleteTarget(lead)}
+          onRestore={
+            viewLead.review_status === REVIEW_DELETED
+              ? (lead) => handleRestore(lead)
+              : undefined
+          }
         />
       )}
+
+      <ScrapeLeadsModal
+        open={scrapeModalOpen}
+        onClose={() => {
+          if (!scraperRunning) setScrapeModalOpen(false);
+        }}
+        keywordOptions={scrapeKeywords}
+        keywordsLoading={keywordsLoading}
+        scraperRunning={scraperRunning}
+        scrapeStatus={scrapeStatus}
+        pendingLeads={pendingForModal}
+        onStartScrape={handleStartScrape}
+        onApprove={handleApproveMany}
+        onReject={handleRejectMany}
+        onApproveAll={() => handleApproveMany(pendingForModal.map((l) => l.id))}
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete lead?"
         message={
           deleteTarget
-            ? `"${deleteTarget.name}" will be removed from the database. This cannot be undone.`
+            ? `"${deleteTarget.name}" will move to Deleted and be permanently removed after 24 hours.`
             : ''
         }
         confirmLabel="Delete"

@@ -141,6 +141,7 @@ export default function ContentPanel() {
     loading: false,
     content: '',
     active: false,
+    error: false,
   });
   const [ideasLoading, setIdeasLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
@@ -199,20 +200,28 @@ export default function ContentPanel() {
   };
 
   const generateContent = async (t, f, ton) => {
-    setContentAi({ loading: true, content: '', active: true });
+    setContentAi({ loading: true, content: '', active: true, error: false });
     try {
       const result = await runAi('content_generate', {
         topic: t,
         format: f,
         tone: ton,
       });
-      setContentAi({ loading: false, content: result.content, active: true });
+      setContentAi({
+        loading: false,
+        content: result.content,
+        active: true,
+        error: false,
+      });
       showToast('success', 'Content ready', 'Copy it or tweak before publishing.');
     } catch (e) {
       setContentAi({
         loading: false,
-        content: e.message || 'API error.',
+        content:
+          e.message ||
+          'AI is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
       showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
     }
@@ -452,6 +461,7 @@ export default function ContentPanel() {
                 content={contentAi.content}
                 loading={contentAi.loading}
                 active={contentAi.active || contentAi.loading}
+                error={contentAi.error}
               />
               {contentAi.content && !contentAi.loading && (
                 <button

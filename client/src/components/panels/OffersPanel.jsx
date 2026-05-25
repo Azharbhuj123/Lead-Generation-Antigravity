@@ -95,7 +95,12 @@ export default function OffersPanel() {
 
   const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [ai, setAi] = useState({ loading: false, content: '', active: false });
+  const [ai, setAi] = useState({
+    loading: false,
+    content: '',
+    active: false,
+    error: false,
+  });
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -142,16 +147,19 @@ export default function OffersPanel() {
       setFormError('Add at least one offer before running AI positioning.');
       return;
     }
-    setAi({ loading: true, content: '', active: true });
+    setAi({ loading: true, content: '', active: true, error: false });
     try {
       const result = await runAi('offer_positioning');
-      setAi({ loading: false, content: result.content, active: true });
+      setAi({ loading: false, content: result.content, active: true, error: false });
       showToast('success', 'Analysis ready', 'Review positioning advice below.');
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'API error.',
+        content:
+          e.message ||
+          'AI is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
       showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
     }
@@ -406,6 +414,7 @@ export default function OffersPanel() {
                   content={ai.content}
                   loading={ai.loading}
                   active={ai.active || ai.loading}
+                  error={ai.error}
                 />
                 {ai.content && !ai.loading && (
                   <button

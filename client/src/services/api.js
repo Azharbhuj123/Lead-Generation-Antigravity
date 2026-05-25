@@ -1,3 +1,5 @@
+import { formatAiErrorMessage } from '../utils/aiErrors';
+
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const V2_BASE = `${API_BASE}/v2`;
 const V3_BASE = `${API_BASE}/v3`;
@@ -19,11 +21,10 @@ async function request(path, options = {}, base = API_BASE) {
   }
 
   if (!res.ok) {
-    const message =
+    let message =
       data?.detail || data?.message || `Request failed (${res.status})`;
-    throw new Error(
-      typeof message === 'string' ? message : JSON.stringify(message)
-    );
+    if (typeof message !== 'string') message = JSON.stringify(message);
+    throw new Error(formatAiErrorMessage(message));
   }
 
   return data;
@@ -66,12 +67,34 @@ export async function deleteLead(id) {
   return request(`/leads/${id}`, { method: 'DELETE' });
 }
 
-export async function runScraper(maxKeywords) {
+export async function fetchScrapeKeywords() {
+  const data = await request('/scrape/keywords');
+  return data.keywords ?? [];
+}
+
+export async function runScraper({ keywords, maxKeywords } = {}) {
+  if (keywords?.length) {
+    return request('/scrape/run', {
+      method: 'POST',
+      body: JSON.stringify({ keywords }),
+    });
+  }
   const query =
     maxKeywords !== undefined && maxKeywords !== null
       ? `?max_keywords=${maxKeywords}`
       : '';
   return request(`/scrape/run${query}`, { method: 'POST' });
+}
+
+export async function approveLeads(ids) {
+  return request('/leads/approve', {
+    method: 'POST',
+    body: JSON.stringify({ ids }),
+  });
+}
+
+export async function restoreLead(id) {
+  return request(`/leads/${id}/restore`, { method: 'POST' });
 }
 
 export async function getScraperStatus() {
@@ -87,6 +110,12 @@ export async function checkHealth() {
 export async function fetchAgents() {
   const data = await v3('/agents');
   return data.agents ?? [];
+}
+
+/** Models your saved Google key can call (generateContent). */
+export async function fetchGoogleModels() {
+  const data = await v3('/google/models');
+  return data.models ?? [];
 }
 
 export async function fetchSettings() {

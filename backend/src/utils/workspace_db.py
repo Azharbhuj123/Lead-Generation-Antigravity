@@ -124,7 +124,9 @@ class WorkspaceMixin:
 
     def sync_kpi_leads_count(self):
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) AS c FROM leads")
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM leads WHERE review_status = 'approved'"
+            )
             count = cursor.fetchone()["c"]
             cursor.execute(
                 """

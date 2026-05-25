@@ -2,7 +2,52 @@ import json
 
 import requests
 
+from src.agent.errors import format_provider_error
 from src.data.settings_catalog import AI_AGENTS
+
+# Retired short names on the Gemini Developer API (free keys often 404).
+GOOGLE_MODEL_ALIASES = {
+    "gemini-1.5-flash": "gemini-2.5-flash",
+    "gemini-1.5-flash-8b": "gemini-2.5-flash-lite",
+    "gemini-1.5-pro": "gemini-2.5-flash",
+    "gemini-1.5-flash-latest": "gemini-2.5-flash",
+    "gemini-1.5-pro-latest": "gemini-2.5-flash",
+}
+
+
+def normalize_google_model(model: str) -> str:
+    mdl = (model or "").strip()
+    return GOOGLE_MODEL_ALIASES.get(mdl, mdl)
+
+
+def list_google_models(api_key: str) -> list[dict]:
+    """Models your API key can call with generateContent."""
+    if not (api_key or "").strip():
+        return []
+    res = requests.get(
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        params={"key": api_key.strip()},
+        timeout=30,
+    )
+    if not res.ok:
+        raise RuntimeError(
+            format_provider_error("google", res.status_code, res.text or "")
+        )
+    out = []
+    for item in res.json().get("models") or []:
+        name = (item.get("name") or "").replace("models/", "")
+        methods = item.get("supportedGenerationMethods") or []
+        if "generateContent" not in methods:
+            continue
+        out.append(
+            {
+                "id": name,
+                "label": item.get("displayName") or name,
+                "description": (item.get("description") or "")[:120],
+            }
+        )
+    out.sort(key=lambda m: m["id"])
+    return out
 
 
 def resolve_ai_config(
@@ -24,6 +69,8 @@ def resolve_ai_config(
         )
 
     mdl = (model or settings.get("ai_model") or agent["default_model"]).strip()
+    if prov == "google":
+        mdl = normalize_google_model(mdl)
     try:
         max_tokens = int(settings.get("ai_max_tokens") or 1200)
     except (TypeError, ValueError):
@@ -55,7 +102,9 @@ def _anthropic_complete(prompt: str, api_key: str, model: str, max_tokens: int) 
         timeout=120,
     )
     if not res.ok:
-        raise RuntimeError(res.text or f"Anthropic API error ({res.status_code})")
+        raise RuntimeError(
+            format_provider_error("anthropic", res.status_code, res.text or "")
+        )
     data = res.json()
     for block in data.get("content") or []:
         if block.get("type") == "text":
@@ -78,7 +127,9 @@ def _openai_complete(prompt: str, api_key: str, model: str, max_tokens: int) -> 
         timeout=120,
     )
     if not res.ok:
-        raise RuntimeError(res.text or f"OpenAI API error ({res.status_code})")
+        raise RuntimeError(
+            format_provider_error("openai", res.status_code, res.text or "")
+        )
     data = res.json()
     choices = data.get("choices") or []
     if choices:
@@ -101,7 +152,9 @@ def _google_complete(prompt: str, api_key: str, model: str, max_tokens: int) -> 
         timeout=120,
     )
     if not res.ok:
-        raise RuntimeError(res.text or f"Google Gemini API error ({res.status_code})")
+        raise RuntimeError(
+            format_provider_error("google", res.status_code, res.text or "")
+        )
     data = res.json()
     candidates = data.get("candidates") or []
     if not candidates:

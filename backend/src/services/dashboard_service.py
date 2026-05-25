@@ -16,7 +16,12 @@ def _pct(actual, target):
 
 
 def build_dashboard(workspace: dict) -> dict:
-    leads = workspace.get("leads") or []
+    all_leads = workspace.get("leads") or []
+    leads = [
+        l
+        for l in all_leads
+        if (l.get("review_status") or "approved") == "approved"
+    ]
     outreach = workspace.get("outreach") or []
     kpis = workspace.get("kpis") or {}
 

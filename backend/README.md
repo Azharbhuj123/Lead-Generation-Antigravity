@@ -32,7 +32,7 @@ On a recurring schedule (every 60 minutes), the app:
 3. Filters low-value gigs and scores each lead with rule-based logic
 4. Skips duplicates using PostgreSQL (Neon)
 5. Sends alerts for high-value leads (Telegram, Slack, email)
-6. Appends new leads to Google Sheets and writes daily CSV/Excel exports
+6. Saves new leads to PostgreSQL and writes daily CSV/Excel exports
 
 ## Supported platforms
 
@@ -55,24 +55,24 @@ Platform names in `src/config.py` (`PLATFORMS`) are a roadmap; only scrapers reg
          ▼                   ▼                   ▼
 ┌─────────────────┐ ┌───────────────┐ ┌─────────────────────┐
 │ src/scrapers/   │ │ src/utils/    │ │ src/integrations/   │
-│ Playwright bots │ │ DB + scoring  │ │ Sheets + notifier   │
+│ Playwright bots │ │ DB + scoring  │ │ notifier (alerts)   │
 └─────────────────┘ └───────────────┘ └─────────────────────┘
          │                   │                   │
          └───────────────────┴───────────────────┘
                              ▼
-              data/leads.db  ·  exports/*.csv/xlsx  ·  Google Sheet
+              PostgreSQL (Neon)  ·  exports/*.csv/xlsx  ·  Leads UI
 ```
 
 ### Workflow (single run)
 
-1. **Initialize** — Open SQLite (`data/leads.db`) and Google Sheets client (if `service_account.json` exists).
+1. **Initialize** — Connect to PostgreSQL (Neon) via `DATABASE_URL`.
 2. **Scrape** — For each scraper (RemoteOK, Bark):
    - Launch Chromium (Playwright + stealth)
    - For each keyword in `KEYWORDS`, fetch and parse listings
    - Run `LeadProcessor`: filter → score → category → urgency
 3. **Deduplicate** — Skip leads whose URL or title already exists in the database; store new ones.
 4. **Notify** — If `ai_score >= 80` or `budget_value >= 3000`, send Telegram/Slack/email (when configured).
-5. **Export** — If any new leads: append to Google Sheet, write `exports/AI_Leads_YYYY_MM_DD.csv` and `.xlsx`.
+5. **Export** — If any new leads: write `exports/AI_Leads_YYYY_MM_DD.csv` and `.xlsx` (all leads remain in the database).
 6. **Cleanup** — Close browser and database connection.
 
 ## Project structure
@@ -87,15 +87,12 @@ Lead Generation Antigravity/
 │   │   ├── remoteok_scraper.py
 │   │   └── bark_scraper.py
 │   ├── utils/
-│   │   ├── database.py         # SQLite deduplication
+│   │   ├── database.py         # PostgreSQL leads CRM
 │   │   └── lead_processor.py   # Scoring and filtering
 │   └── integrations/
-│       ├── google_sheets.py    # Append rows to CRM sheet
 │       └── notifier.py         # Telegram, Slack, Gmail alerts
-├── data/                       # SQLite DB (created at runtime)
 ├── exports/                    # Daily CSV and Excel reports
 ├── .env                        # Secrets (create from .env.example)
-├── service_account.json        # Google API credentials (you provide)
 ├── requirements.txt
 └── README.md
 ```
@@ -104,7 +101,6 @@ Lead Generation Antigravity/
 
 - **Python 3.8+**
 - **Chromium** for Playwright: `playwright install chromium`
-- **Google Cloud service account** (optional, for Sheets sync)
 - **Notification credentials** (optional, for Telegram / Slack / Gmail)
 
 ## Installation
@@ -133,13 +129,6 @@ Lead Generation Antigravity/
 
    Edit `.env` with your values (see [Environment variables](#environment-variables)).
 
-4. **Google Sheets** (optional):
-   - Create a [Google Cloud service account](https://console.cloud.google.com/) with Sheets API enabled
-   - Download JSON key as `service_account.json` in the project root
-   - Share your target spreadsheet with the service account email (Editor)
-   - Set `GOOGLE_SHEET_ID` in `.env` (from the sheet URL)
-   - Ensure a worksheet tab named **Leads** exists (see `GOOGLE_SHEET_NAME` in `src/config.py`)
-
 ## Environment variables
 
 | Variable | Required | Description |
@@ -147,7 +136,6 @@ Lead Generation Antigravity/
 | `DATABASE_URL` | **Yes** | Neon PostgreSQL connection string (`?sslmode=require`) |
 | `API_PORT` | Optional | API port (default `8000`) |
 | `CORS_ORIGINS` | Optional | Comma-separated React dev URLs |
-| `GOOGLE_SHEET_ID` | For Sheets | Spreadsheet ID from the Google Sheets URL |
 | `TELEGRAM_BOT_TOKEN` | Optional | Telegram bot token for alerts |
 | `TELEGRAM_CHAT_ID` | Optional | Chat ID to receive messages |
 | `SLACK_WEBHOOK_URL` | Optional | Incoming webhook URL for Slack |
@@ -155,7 +143,7 @@ Lead Generation Antigravity/
 | `GMAIL_APP_PASSWORD` | Optional | Gmail app password (not your login password) |
 | `NOTIFICATION_EMAIL` | Optional | Recipient for email alerts |
 
-If Sheets or notification variables are missing, those features are skipped with a console warning—scraping and local exports still work.
+If notification variables are missing, alerts are skipped—scraping and database storage still work.
 
 ## Running the app
 
@@ -208,7 +196,7 @@ npm run dev
 
 Vite proxies `/api` to `http://localhost:8000`. Leads load from Neon on startup.
 
-Run from the `backend` folder so paths `exports/` and `service_account.json` resolve correctly.
+Run from the `backend` folder so paths `exports/` resolve correctly.
 
 ## Configuration (`src/config.py`)
 
@@ -276,7 +264,7 @@ Each scraped lead is a dictionary like:
 }
 ```
 
-Google Sheets columns (in order): date, platform, title, budget, country, score, category, urgency, description (truncated), skills, URL, status, proposal sent, follow-up, notes.
+**Leads table (PostgreSQL)** — all CRM data lives in the `leads` table: `date_added`, `platform`, `title`, `budget_value`, `country`, `ai_score`, `category`, `urgency`, `description`, `skills`, `url`, `stage`, `proposal_sent`, `follow_up`, `notes`, plus `name`, `company`, `role`, `value`. View and edit in the app **Leads** tab or via `GET /api/leads`.
 
 ## Adding a new platform scraper
 
@@ -296,7 +284,6 @@ Use `human_delay()` and `scroll_page()` from the base class to reduce bot-detect
 |---------|---------|
 | playwright, playwright-stealth | Browser scraping |
 | pandas, openpyxl | CSV / Excel exports |
-| google-api-python-client, google-auth-* | Google Sheets |
 | schedule | 60-minute job scheduler |
 | requests | Telegram / Slack HTTP |
 | python-dotenv | Load `.env` |
@@ -307,7 +294,7 @@ Use `human_delay()` and `scroll_page()` from the base class to reduce bot-detect
 |-------|----------------|
 | No leads found | Site HTML may have changed—update CSS selectors in the scraper |
 | Playwright errors | Run `playwright install chromium` again |
-| Sheets not updating | `service_account.json` present, sheet shared with service account, `GOOGLE_SHEET_ID` set, tab named **Leads** |
+| Leads not in UI | `DATABASE_URL` set correctly; API running; refresh workspace |
 | No notifications | Env vars set in `.env`; high-value threshold (score ≥ 80) met |
 | `ModuleNotFoundError: src` | Run as `python -m src.main` from project root, not from inside `src/` |
 | Export path errors | Ensure `exports/` is writable; run from project root |

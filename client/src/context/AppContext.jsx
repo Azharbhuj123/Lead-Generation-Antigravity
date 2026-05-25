@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { INITIAL_STATE, PIPELINE_STAGES, STAGE_ORDER } from '../data/constants';
+import { formatAiErrorMessage } from '../utils/aiErrors';
 import {
   checkHealth,
   createContentIdea,
@@ -26,6 +27,8 @@ import {
   getScraperStatus,
   runAiAction,
   runScraper,
+  approveLeads as approveLeadsApi,
+  restoreLead as restoreLeadApi,
   updateKpiApi,
   updateLead,
   updateSettings,
@@ -57,26 +60,44 @@ export function AppProvider({ children }) {
   const [scrapeStatus, setScrapeStatus] = useState(null);
   const [settings, setSettings] = useState(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsRefreshing, setSettingsRefreshing] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [settingsError, setSettingsError] = useState(null);
   const [agents, setAgents] = useState([]);
   const [aiProvider, setAiProvider] = useState('anthropic');
   const [aiModel, setAiModel] = useState('');
   const [aiReady, setAiReady] = useState(false);
 
-  const refreshSettings = useCallback(async () => {
+  const refreshSettings = useCallback(async ({ initial = false } = {}) => {
     setSettingsError(null);
-    const [agentsList, settingsRes] = await Promise.all([
-      fetchAgents(),
-      fetchSettings(),
-    ]);
-    setAgents(agentsList);
-    setSettings(settingsRes.settings ?? {});
-    setAiReady(Boolean(settingsRes.ai_ready));
-    const prov = settingsRes.active_provider || 'anthropic';
-    const mdl = settingsRes.active_model || '';
-    setAiProvider(prov);
-    setAiModel(mdl);
-    return settingsRes;
+    if (initial) {
+      setSettingsLoading(true);
+    } else {
+      setSettingsRefreshing(true);
+    }
+    try {
+      const [agentsList, settingsRes] = await Promise.all([
+        fetchAgents(),
+        fetchSettings(),
+      ]);
+      setAgents(agentsList);
+      setSettings(settingsRes.settings ?? {});
+      setAiReady(Boolean(settingsRes.ai_ready));
+      const prov = settingsRes.active_provider || 'anthropic';
+      const mdl = settingsRes.active_model || '';
+      setAiProvider(prov);
+      setAiModel(mdl);
+      return settingsRes;
+    } catch (e) {
+      setSettingsError(e.message || 'Could not load settings');
+      throw e;
+    } finally {
+      if (initial) {
+        setSettingsLoading(false);
+      } else {
+        setSettingsRefreshing(false);
+      }
+    }
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
@@ -98,7 +119,10 @@ export function AppProvider({ children }) {
       setSettingsLoading(true);
       try {
         if (!cancelled) {
-          await Promise.all([refreshWorkspace(), refreshSettings()]);
+          await Promise.all([
+            refreshWorkspace(),
+            refreshSettings({ initial: true }),
+          ]);
         }
       } catch (e) {
         if (!cancelled) {
@@ -197,6 +221,12 @@ export function AppProvider({ children }) {
     await refreshWorkspace();
   };
 
+  const restoreLead = async (id) => {
+    const restored = await restoreLeadApi(id);
+    await refreshWorkspace();
+    return restored;
+  };
+
   const checkScraperReady = async () => {
     try {
       const health = await checkHealth();
@@ -209,15 +239,25 @@ export function AppProvider({ children }) {
     }
   };
 
-  const triggerScraper = async (maxKeywords) => {
+  const triggerScraper = async (options) => {
     const dep = await checkScraperReady();
     if (!dep.ready) {
       throw new Error(dep.hint || 'Scraper is not ready.');
     }
-    const result = await runScraper(maxKeywords);
+    const opts =
+      typeof options === 'number' || options === undefined
+        ? { maxKeywords: options }
+        : options || {};
+    const result = await runScraper(opts);
     setScraperRunning(true);
     setScrapeStatus(result);
     return result;
+  };
+
+  const approveLeads = async (ids) => {
+    const res = await approveLeadsApi(ids);
+    await refreshWorkspace();
+    return res;
   };
 
   const addOutreach = async (entry) => {
@@ -264,14 +304,18 @@ export function AppProvider({ children }) {
   };
 
   const saveSettings = async (payload) => {
-    const res = await updateSettings(payload);
-    setSettings(res.settings ?? {});
-    setAiReady(Boolean(res.ai_ready));
-    if (res.active_provider) setAiProvider(res.active_provider);
-    if (res.active_model) setAiModel(res.active_model);
-    if (payload.ai_provider) setAiProvider(payload.ai_provider);
-    if (payload.ai_model) setAiModel(payload.ai_model);
-    return res;
+    setSettingsSaving(true);
+    try {
+      const res = await updateSettings(payload);
+      await refreshSettings({ initial: false });
+      setAiReady(Boolean(res.ai_ready));
+      if (res.active_provider) setAiProvider(res.active_provider);
+      if (res.active_model) setAiModel(res.active_model);
+      setSettings(res.settings ?? {});
+      return res;
+    } finally {
+      setSettingsSaving(false);
+    }
   };
 
   const runAi = async (action, payload = {}) => {
@@ -281,6 +325,9 @@ export function AppProvider({ children }) {
     });
     if (result.persisted) {
       await refreshWorkspace();
+    }
+    if (typeof result?.content === 'string') {
+      result.content = formatAiErrorMessage(result.content);
     }
     return result;
   };
@@ -345,12 +392,14 @@ export function AppProvider({ children }) {
     refreshWorkspace,
     refreshLeads: refreshWorkspace,
     triggerScraper,
+    approveLeads,
     checkScraperReady,
     addLead,
     editLead,
     getLeadById,
     advanceLead,
     removeLead,
+    restoreLead,
     addOutreach,
     removeOutreach,
     addContentIdea,
@@ -362,6 +411,8 @@ export function AppProvider({ children }) {
     runAi,
     settings,
     settingsLoading,
+    settingsRefreshing,
+    settingsSaving,
     settingsError,
     agents,
     aiProvider,

@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from src.agent.actions import run_action
-from src.agent.providers import ai_configured
+from src.agent.providers import ai_configured, list_google_models
 from src.config import APP_VERSION
 from src.data.settings_catalog import AI_AGENTS
 from src.services.dashboard_service import build_dashboard
@@ -24,13 +24,13 @@ class SettingsUpdate(BaseModel):
     scrape_ui_max_keywords: Optional[str] = None
     google_sheet_id: Optional[str] = None
     notification_email: Optional[str] = None
+    gmail_user: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
     google_api_key: Optional[str] = None
     telegram_bot_token: Optional[str] = None
     telegram_chat_id: Optional[str] = None
     slack_webhook_url: Optional[str] = None
-    gmail_user: Optional[str] = None
     gmail_app_password: Optional[str] = None
 
 
@@ -72,9 +72,31 @@ def list_agents():
                 "default_model": meta["default_model"],
                 "models": meta["models"],
                 "key_field": meta["key_field"],
+                "free_tier_note": meta.get("free_tier_note"),
             }
         )
     return {"agents": agents}
+
+
+@router.get("/google/models")
+def google_models_live():
+    """List Gemini models available for the saved Google API key (Settings UI)."""
+    db = _db()
+    try:
+        settings = db.get_runtime_settings()
+        api_key = (settings.get("google_api_key") or "").strip()
+        if not api_key:
+            raise HTTPException(
+                status_code=400,
+                detail="Save a Google API key in Settings first.",
+            )
+        try:
+            models = list_google_models(api_key)
+        except RuntimeError as e:
+            raise HTTPException(status_code=502, detail=str(e)) from e
+        return {"models": models, "source": "google_api"}
+    finally:
+        db.close()
 
 
 @router.get("/settings")
@@ -99,8 +121,15 @@ def get_settings():
 def put_settings(body: SettingsUpdate):
     db = _db()
     try:
-        updates = {k: v for k, v in body.model_dump().items() if v is not None}
-        public = db.update_settings_bulk(updates)
+        updates = {
+            k: v
+            for k, v in body.model_dump(exclude_unset=True).items()
+            if v is not None
+        }
+        try:
+            public = db.update_settings_bulk(updates)
+        except RuntimeError as e:
+            raise HTTPException(status_code=500, detail=str(e)) from e
         settings = db.get_runtime_settings()
         provider = settings.get("ai_provider") or "anthropic"
         return {

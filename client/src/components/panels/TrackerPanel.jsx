@@ -115,7 +115,12 @@ export default function TrackerPanel() {
   const [kpiTarget, setKpiTarget] = useState('');
   const [kpiActual, setKpiActual] = useState('');
   const [noteInput, setNoteInput] = useState('');
-  const [ai, setAi] = useState({ loading: false, content: '', active: false });
+  const [ai, setAi] = useState({
+    loading: false,
+    content: '',
+    active: false,
+    error: false,
+  });
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
 
@@ -188,18 +193,21 @@ export default function TrackerPanel() {
     const note =
       noteInput.trim() || state.weeklyNotes.slice(-1)[0]?.text || '';
 
-    setAi({ loading: true, content: '', active: true });
+    setAi({ loading: true, content: '', active: true, error: false });
     try {
       const result = await runAi('weekly_analysis', {
         reflection: note || undefined,
       });
-      setAi({ loading: false, content: result.content, active: true });
+      setAi({ loading: false, content: result.content, active: true, error: false });
       showToast('success', 'Analysis ready', 'Review your coaching note below.');
     } catch (e) {
       setAi({
         loading: false,
-        content: e.message || 'API error.',
+        content:
+          e.message ||
+          'AI is unavailable. Check your provider and API key in Settings.',
         active: true,
+        error: true,
       });
       showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
     }
@@ -467,6 +475,7 @@ export default function TrackerPanel() {
                   content={ai.content}
                   loading={ai.loading}
                   active={ai.active || ai.loading}
+                  error={ai.error}
                 />
                 {ai.content && !ai.loading && (
                   <button
