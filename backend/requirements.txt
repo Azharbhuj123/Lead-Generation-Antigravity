@@ -10,3 +10,5 @@ uvicorn[standard]
 psycopg2-binary
 pydantic
 cryptography
+bcrypt
+PyJWT

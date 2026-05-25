@@ -5,6 +5,7 @@ from psycopg2.extras import RealDictCursor
 
 from src.config import validate_database_url
 from src.utils.settings_db import SettingsMixin
+from src.utils.tenancy_db import ensure_tenancy_schema
 from src.utils.workspace_db import WorkspaceMixin
 
 
@@ -54,7 +55,7 @@ REVIEW_DELETED = "deleted"
 
 
 class Database(SettingsMixin, WorkspaceMixin):
-    def __init__(self):
+    def __init__(self, workspace_id: int, *, seed: bool = False):
         dsn = validate_database_url()
         try:
             self.conn = psycopg2.connect(dsn, cursor_factory=RealDictCursor)
@@ -67,11 +68,37 @@ class Database(SettingsMixin, WorkspaceMixin):
                     "not the @host placeholder from .env.example."
                 ) from e
             raise RuntimeError(f"PostgreSQL connection failed: {hint}") from e
+        ensure_tenancy_schema(self.conn)
+        self.workspace_id = int(workspace_id)
         self.create_tables()
         self.create_workspace_tables()
         self.create_settings_tables()
-        self.seed_workspace_if_empty()
-        self.seed_settings_from_env()
+        if seed:
+            self.seed_workspace_if_empty()
+            self.seed_settings_from_env()
+
+    @classmethod
+    def purge_all_deleted_leads(cls) -> int:
+        """Purge soft-deleted leads older than 24h (all workspaces)."""
+        dsn = validate_database_url()
+        conn = psycopg2.connect(dsn, cursor_factory=RealDictCursor)
+        ensure_tenancy_schema(conn)
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+        with conn.cursor() as cursor:
+            cursor.execute(
+                """
+                DELETE FROM leads
+                WHERE review_status = %s
+                  AND deleted_at IS NOT NULL
+                  AND deleted_at < %s
+                RETURNING id, workspace_id
+                """,
+                (REVIEW_DELETED, cutoff),
+            )
+            removed = cursor.fetchall()
+        conn.commit()
+        conn.close()
+        return len(removed)
 
     def create_tables(self):
         with self.conn.cursor() as cursor:
@@ -79,7 +106,8 @@ class Database(SettingsMixin, WorkspaceMixin):
                 """
                 CREATE TABLE IF NOT EXISTS leads (
                     id SERIAL PRIMARY KEY,
-                    url TEXT UNIQUE,
+                    workspace_id INTEGER,
+                    url TEXT,
                     title TEXT NOT NULL,
                     name TEXT,
                     platform TEXT,
@@ -145,12 +173,13 @@ class Database(SettingsMixin, WorkspaceMixin):
             cursor.execute(
                 """
                 DELETE FROM leads
-                WHERE review_status = %s
+                WHERE workspace_id = %s
+                  AND review_status = %s
                   AND deleted_at IS NOT NULL
                   AND deleted_at < %s
                 RETURNING id
                 """,
-                (REVIEW_DELETED, cutoff),
+                (self.workspace_id, REVIEW_DELETED, cutoff),
             )
             removed = cursor.fetchall()
         self.conn.commit()
@@ -165,9 +194,9 @@ class Database(SettingsMixin, WorkspaceMixin):
                 cursor.execute(
                     """
                     SELECT id FROM leads
-                    WHERE url = %s AND review_status = ANY(%s)
+                    WHERE workspace_id = %s AND url = %s AND review_status = ANY(%s)
                     """,
-                    (url, list(active)),
+                    (self.workspace_id, url, list(active)),
                 )
                 if cursor.fetchone():
                     return True
@@ -175,9 +204,9 @@ class Database(SettingsMixin, WorkspaceMixin):
                 cursor.execute(
                     """
                     SELECT id FROM leads
-                    WHERE title = %s AND review_status = ANY(%s)
+                    WHERE workspace_id = %s AND title = %s AND review_status = ANY(%s)
                     """,
-                    (title, list(active)),
+                    (self.workspace_id, title, list(active)),
                 )
                 if cursor.fetchone():
                     return True
@@ -188,14 +217,15 @@ class Database(SettingsMixin, WorkspaceMixin):
             cursor.execute(
                 """
                 INSERT INTO leads (
-                    url, title, name, platform, company, description,
+                    workspace_id, url, title, name, platform, company, description,
                     role, stage, value, notes, ai_score, category, urgency, skills,
                     budget_value, country, proposal_sent, follow_up, review_status
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING *
                 """,
                 (
+                    self.workspace_id,
                     lead_data.get("url"),
                     lead_data.get("title") or lead_data.get("name") or "Untitled",
                     lead_data.get("name")
@@ -230,10 +260,10 @@ class Database(SettingsMixin, WorkspaceMixin):
 
     def get_all_leads(self, review_status: str | None = None):
         self.purge_expired_deleted()
-        query = "SELECT * FROM leads"
-        params: list = []
+        query = "SELECT * FROM leads WHERE workspace_id = %s"
+        params: list = [self.workspace_id]
         if review_status:
-            query += " WHERE review_status = %s"
+            query += " AND review_status = %s"
             params.append(review_status)
         query += " ORDER BY date_added DESC"
         with self.conn.cursor() as cursor:
@@ -246,8 +276,12 @@ class Database(SettingsMixin, WorkspaceMixin):
             return []
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM leads WHERE id = ANY(%s) ORDER BY date_added DESC",
-                (lead_ids,),
+                """
+                SELECT * FROM leads
+                WHERE workspace_id = %s AND id = ANY(%s)
+                ORDER BY date_added DESC
+                """,
+                (self.workspace_id, lead_ids),
             )
             rows = cursor.fetchall()
         return [_row_to_api(row) for row in rows]
@@ -262,10 +296,10 @@ class Database(SettingsMixin, WorkspaceMixin):
                 SET review_status = %s,
                     deleted_at = NULL,
                     updated_at = NOW()
-                WHERE id = ANY(%s) AND review_status = %s
+                WHERE workspace_id = %s AND id = ANY(%s) AND review_status = %s
                 RETURNING *
                 """,
-                (REVIEW_APPROVED, lead_ids, REVIEW_PENDING),
+                (REVIEW_APPROVED, self.workspace_id, lead_ids, REVIEW_PENDING),
             )
             rows = cursor.fetchall()
         self.conn.commit()
@@ -275,7 +309,10 @@ class Database(SettingsMixin, WorkspaceMixin):
 
     def get_lead(self, lead_id):
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM leads WHERE id = %s", (lead_id,))
+            cursor.execute(
+                "SELECT * FROM leads WHERE workspace_id = %s AND id = %s",
+                (self.workspace_id, lead_id),
+            )
             row = cursor.fetchone()
         return _row_to_api(row) if row else None
 
@@ -305,14 +342,14 @@ class Database(SettingsMixin, WorkspaceMixin):
             return self.get_lead(lead_id)
 
         set_clause = ", ".join(f"{key} = %s" for key in fields)
-        values = list(fields.values()) + [lead_id]
+        values = list(fields.values()) + [self.workspace_id, lead_id]
 
         with self.conn.cursor() as cursor:
             cursor.execute(
                 f"""
                 UPDATE leads
                 SET {set_clause}, updated_at = NOW()
-                WHERE id = %s
+                WHERE workspace_id = %s AND id = %s
                 RETURNING *
                 """,
                 values,
@@ -327,7 +364,11 @@ class Database(SettingsMixin, WorkspaceMixin):
         if permanent:
             with self.conn.cursor() as cursor:
                 cursor.execute(
-                    "DELETE FROM leads WHERE id = %s RETURNING id", (lead_id,)
+                    """
+                    DELETE FROM leads
+                    WHERE workspace_id = %s AND id = %s RETURNING id
+                    """,
+                    (self.workspace_id, lead_id),
                 )
                 deleted = cursor.fetchone()
             self.conn.commit()
@@ -342,10 +383,10 @@ class Database(SettingsMixin, WorkspaceMixin):
                 SET review_status = %s,
                     deleted_at = NOW(),
                     updated_at = NOW()
-                WHERE id = %s AND review_status != %s
+                WHERE workspace_id = %s AND id = %s AND review_status != %s
                 RETURNING id
                 """,
-                (REVIEW_DELETED, lead_id, REVIEW_DELETED),
+                (REVIEW_DELETED, self.workspace_id, lead_id, REVIEW_DELETED),
             )
             deleted = cursor.fetchone()
         self.conn.commit()
@@ -361,10 +402,10 @@ class Database(SettingsMixin, WorkspaceMixin):
                 SET review_status = %s,
                     deleted_at = NULL,
                     updated_at = NOW()
-                WHERE id = %s AND review_status = %s
+                WHERE workspace_id = %s AND id = %s AND review_status = %s
                 RETURNING *
                 """,
-                (REVIEW_APPROVED, lead_id, REVIEW_DELETED),
+                (REVIEW_APPROVED, self.workspace_id, lead_id, REVIEW_DELETED),
             )
             row = cursor.fetchone()
         self.conn.commit()

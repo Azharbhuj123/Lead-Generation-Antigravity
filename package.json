@@ -1,6 +1,6 @@
 {
   "name": "lead-generation-antigravity",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "scripts": {
     "setup": "npm install && npm run venv && npm run install:backend && npm run install:frontend",

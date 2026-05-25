@@ -30,6 +30,7 @@ def check_scraper_dependencies():
 async def run_workflow(
     max_keywords: int | None = None,
     keywords: list[str] | None = None,
+    workspace_id: int | None = None,
 ):
     """
     Scrape job boards, dedupe, save pending leads to Postgres, export files.
@@ -44,7 +45,9 @@ async def run_workflow(
     started = datetime.now()
     print(f"\n--- Starting Lead Generation Workflow: {started} ---")
 
-    db = Database()
+    if workspace_id is None:
+        raise ValueError("workspace_id is required for scrape workflow")
+    db = Database(workspace_id)
     if keywords:
         search_terms = [k.strip() for k in keywords if k and k.strip()]
     else:

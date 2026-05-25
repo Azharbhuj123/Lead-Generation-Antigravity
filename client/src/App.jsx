@@ -10,7 +10,9 @@ import OffersPanel from './components/panels/OffersPanel';
 import TrackerPanel from './components/panels/TrackerPanel';
 import SettingsPanel from './components/panels/SettingsPanel';
 import AiResponseModal from './components/AiResponseModal';
+import AuthScreen from './components/auth/AuthScreen';
 import { AppProvider, useApp } from './context/AppContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { setDocumentTitle } from './utils/pageTitle';
 
@@ -125,12 +127,26 @@ function AppShell() {
   );
 }
 
+function AppGate() {
+  const { isAuthenticated, loading, activeWorkspaceId } = useAuth();
+
+  if (loading || !isAuthenticated) {
+    return <AuthScreen />;
+  }
+
+  return (
+    <AppProvider key={activeWorkspaceId ?? 'default'}>
+      <AppShell />
+    </AppProvider>
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
-      <AppProvider>
-        <AppShell />
-      </AppProvider>
+      <AuthProvider>
+        <AppGate />
+      </AuthProvider>
     </ThemeProvider>
   );
 }

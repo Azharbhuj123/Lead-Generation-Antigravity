@@ -111,6 +111,10 @@ SCRAPE_UI_MAX_KEYWORDS = int(os.getenv("SCRAPE_UI_MAX_KEYWORDS", "5"))
 
 # Growth OS v3
 APP_VERSION = "3.0.0"
+
+JWT_SECRET = os.getenv("JWT_SECRET", "change-me-in-production-use-long-random-string")
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRE_HOURS = int(os.getenv("JWT_EXPIRE_HOURS", "168"))
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")

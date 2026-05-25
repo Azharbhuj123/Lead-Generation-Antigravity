@@ -33,7 +33,8 @@ class SettingsMixin:
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS app_settings (
-                    key TEXT PRIMARY KEY,
+                    workspace_id INTEGER,
+                    key TEXT NOT NULL,
                     value TEXT NOT NULL DEFAULT '',
                     is_secret BOOLEAN NOT NULL DEFAULT FALSE,
                     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -45,8 +46,11 @@ class SettingsMixin:
     def _read_setting_row(self, key: str) -> str | None:
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT value, is_secret FROM app_settings WHERE key = %s",
-                (key,),
+                """
+                SELECT value, is_secret FROM app_settings
+                WHERE workspace_id = %s AND key = %s
+                """,
+                (self.workspace_id, key),
             )
             row = cursor.fetchone()
         if not row:
@@ -92,20 +96,23 @@ class SettingsMixin:
         with self.conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO app_settings (key, value, is_secret, updated_at)
-                VALUES (%s, %s, %s, NOW())
-                ON CONFLICT (key) DO UPDATE SET
+                INSERT INTO app_settings (workspace_id, key, value, is_secret, updated_at)
+                VALUES (%s, %s, %s, %s, NOW())
+                ON CONFLICT (workspace_id, key) DO UPDATE SET
                     value = EXCLUDED.value,
                     is_secret = EXCLUDED.is_secret,
                     updated_at = NOW()
                 """,
-                (key, stored, is_secret),
+                (self.workspace_id, key, stored, is_secret),
             )
         self.conn.commit()
 
     def seed_settings_from_env(self):
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) AS c FROM app_settings")
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM app_settings WHERE workspace_id = %s",
+                (self.workspace_id,),
+            )
             if cursor.fetchone()["c"] > 0:
                 return
         for key in ALL_SETTING_KEYS:

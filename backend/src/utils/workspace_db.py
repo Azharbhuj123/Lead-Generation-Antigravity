@@ -16,7 +16,7 @@ def _ts_ms(dt):
 
 
 class WorkspaceMixin:
-    """PostgreSQL workspace tables (v2) — mixed into Database."""
+    """PostgreSQL workspace tables (v2) — scoped per workspace_id."""
 
     def create_workspace_tables(self):
         with self.conn.cursor() as cursor:
@@ -24,6 +24,7 @@ class WorkspaceMixin:
                 """
                 CREATE TABLE IF NOT EXISTS outreach_entries (
                     id SERIAL PRIMARY KEY,
+                    workspace_id INTEGER,
                     name TEXT NOT NULL,
                     channel TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'Sent',
@@ -36,6 +37,7 @@ class WorkspaceMixin:
                 """
                 CREATE TABLE IF NOT EXISTS offers (
                     id SERIAL PRIMARY KEY,
+                    workspace_id INTEGER,
                     name TEXT NOT NULL,
                     who TEXT DEFAULT '',
                     outcome TEXT DEFAULT '',
@@ -49,7 +51,8 @@ class WorkspaceMixin:
             cursor.execute(
                 """
                 CREATE TABLE IF NOT EXISTS kpi_metrics (
-                    key TEXT PRIMARY KEY,
+                    workspace_id INTEGER,
+                    key TEXT NOT NULL,
                     target NUMERIC DEFAULT 0,
                     actual NUMERIC DEFAULT 0,
                     updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -60,6 +63,7 @@ class WorkspaceMixin:
                 """
                 CREATE TABLE IF NOT EXISTS weekly_notes (
                     id SERIAL PRIMARY KEY,
+                    workspace_id INTEGER,
                     text TEXT NOT NULL,
                     created_at TIMESTAMPTZ DEFAULT NOW()
                 )
@@ -69,6 +73,7 @@ class WorkspaceMixin:
                 """
                 CREATE TABLE IF NOT EXISTS content_ideas (
                     id SERIAL PRIMARY KEY,
+                    workspace_id INTEGER,
                     text TEXT NOT NULL,
                     format TEXT DEFAULT 'LinkedIn post',
                     source TEXT DEFAULT 'custom',
@@ -79,27 +84,41 @@ class WorkspaceMixin:
         self.conn.commit()
 
     def seed_workspace_if_empty(self):
+        ws = self.workspace_id
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT COUNT(*) AS c FROM outreach_entries")
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM outreach_entries WHERE workspace_id = %s",
+                (ws,),
+            )
             if cursor.fetchone()["c"] == 0:
                 for row in DEFAULT_OUTREACH:
                     cursor.execute(
                         """
-                        INSERT INTO outreach_entries (name, channel, status, note)
-                        VALUES (%s, %s, %s, %s)
+                        INSERT INTO outreach_entries (workspace_id, name, channel, status, note)
+                        VALUES (%s, %s, %s, %s, %s)
                         """,
-                        (row["name"], row["channel"], row["status"], row.get("note", "")),
+                        (
+                            ws,
+                            row["name"],
+                            row["channel"],
+                            row["status"],
+                            row.get("note", ""),
+                        ),
                     )
 
-            cursor.execute("SELECT COUNT(*) AS c FROM offers")
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM offers WHERE workspace_id = %s",
+                (ws,),
+            )
             if cursor.fetchone()["c"] == 0:
                 for row in DEFAULT_OFFERS:
                     cursor.execute(
                         """
-                        INSERT INTO offers (name, who, outcome, price, type, featured)
-                        VALUES (%s, %s, %s, %s, %s, %s)
+                        INSERT INTO offers (workspace_id, name, who, outcome, price, type, featured)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)
                         """,
                         (
+                            ws,
                             row["name"],
                             row["who"],
                             row["outcome"],
@@ -109,39 +128,53 @@ class WorkspaceMixin:
                         ),
                     )
 
-            cursor.execute("SELECT COUNT(*) AS c FROM kpi_metrics")
+            cursor.execute(
+                "SELECT COUNT(*) AS c FROM kpi_metrics WHERE workspace_id = %s",
+                (ws,),
+            )
             if cursor.fetchone()["c"] == 0:
                 for key, vals in DEFAULT_KPIS.items():
                     cursor.execute(
                         """
-                        INSERT INTO kpi_metrics (key, target, actual)
-                        VALUES (%s, %s, %s)
+                        INSERT INTO kpi_metrics (workspace_id, key, target, actual)
+                        VALUES (%s, %s, %s, %s)
                         """,
-                        (key, vals["target"], vals["actual"]),
+                        (ws, key, vals["target"], vals["actual"]),
                     )
         self.conn.commit()
         self.sync_kpi_leads_count()
 
     def sync_kpi_leads_count(self):
+        ws = self.workspace_id
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT COUNT(*) AS c FROM leads WHERE review_status = 'approved'"
+                """
+                SELECT COUNT(*) AS c FROM leads
+                WHERE workspace_id = %s AND review_status = 'approved'
+                """,
+                (ws,),
             )
             count = cursor.fetchone()["c"]
             cursor.execute(
                 """
-                INSERT INTO kpi_metrics (key, target, actual)
-                VALUES ('Leads generated', 40, %s)
-                ON CONFLICT (key) DO UPDATE SET actual = EXCLUDED.actual, updated_at = NOW()
+                INSERT INTO kpi_metrics (workspace_id, key, target, actual)
+                VALUES (%s, 'Leads generated', 40, %s)
+                ON CONFLICT (workspace_id, key) DO UPDATE
+                SET actual = EXCLUDED.actual, updated_at = NOW()
                 """,
-                (count,),
+                (ws, count),
             )
         self.conn.commit()
 
     def get_all_outreach(self):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM outreach_entries ORDER BY created_at DESC"
+                """
+                SELECT * FROM outreach_entries
+                WHERE workspace_id = %s
+                ORDER BY created_at DESC
+                """,
+                (self.workspace_id,),
             )
             rows = cursor.fetchall()
         return [
@@ -160,11 +193,12 @@ class WorkspaceMixin:
         with self.conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO outreach_entries (name, channel, status, note)
-                VALUES (%s, %s, %s, %s)
+                INSERT INTO outreach_entries (workspace_id, name, channel, status, note)
+                VALUES (%s, %s, %s, %s, %s)
                 RETURNING *
                 """,
                 (
+                    self.workspace_id,
                     entry["name"],
                     entry["channel"],
                     entry.get("status", "Sent"),
@@ -186,8 +220,12 @@ class WorkspaceMixin:
     def delete_outreach(self, entry_id):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM outreach_entries WHERE id = %s RETURNING id",
-                (entry_id,),
+                """
+                DELETE FROM outreach_entries
+                WHERE workspace_id = %s AND id = %s
+                RETURNING id
+                """,
+                (self.workspace_id, entry_id),
             )
             deleted = cursor.fetchone()
         self.conn.commit()
@@ -204,6 +242,7 @@ class WorkspaceMixin:
             if o["status"] in ("Replied", "Meeting booked")
         )
         demos = sum(1 for o in outreach if o["status"] == "Meeting booked")
+        ws = self.workspace_id
         with self.conn.cursor() as cursor:
             for key, actual in [
                 ("Outreach sent", sent),
@@ -212,17 +251,29 @@ class WorkspaceMixin:
             ]:
                 cursor.execute(
                     """
-                    INSERT INTO kpi_metrics (key, target, actual)
-                    VALUES (%s, COALESCE((SELECT target FROM kpi_metrics WHERE key = %s), 0), %s)
-                    ON CONFLICT (key) DO UPDATE SET actual = EXCLUDED.actual, updated_at = NOW()
+                    INSERT INTO kpi_metrics (workspace_id, key, target, actual)
+                    VALUES (
+                        %s, %s,
+                        COALESCE(
+                            (SELECT target FROM kpi_metrics
+                             WHERE workspace_id = %s AND key = %s),
+                            0
+                        ),
+                        %s
+                    )
+                    ON CONFLICT (workspace_id, key) DO UPDATE
+                    SET actual = EXCLUDED.actual, updated_at = NOW()
                     """,
-                    (key, key, actual),
+                    (ws, key, ws, key, actual),
                 )
         self.conn.commit()
 
     def get_all_offers(self):
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM offers ORDER BY id ASC")
+            cursor.execute(
+                "SELECT * FROM offers WHERE workspace_id = %s ORDER BY id ASC",
+                (self.workspace_id,),
+            )
             rows = cursor.fetchall()
         return [
             {
@@ -241,11 +292,12 @@ class WorkspaceMixin:
         with self.conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO offers (name, who, outcome, price, type, featured)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                INSERT INTO offers (workspace_id, name, who, outcome, price, type, featured)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 RETURNING *
                 """,
                 (
+                    self.workspace_id,
                     offer["name"],
                     offer.get("who", ""),
                     offer.get("outcome", ""),
@@ -270,7 +322,12 @@ class WorkspaceMixin:
     def delete_offer(self, offer_id):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM offers WHERE id = %s RETURNING id", (offer_id,)
+                """
+                DELETE FROM offers
+                WHERE workspace_id = %s AND id = %s
+                RETURNING id
+                """,
+                (self.workspace_id, offer_id),
             )
             deleted = cursor.fetchone()
         self.conn.commit()
@@ -278,7 +335,10 @@ class WorkspaceMixin:
 
     def get_kpis_dict(self):
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT key, target, actual FROM kpi_metrics")
+            cursor.execute(
+                "SELECT key, target, actual FROM kpi_metrics WHERE workspace_id = %s",
+                (self.workspace_id,),
+            )
             rows = cursor.fetchall()
         return {
             r["key"]: {"target": float(r["target"] or 0), "actual": float(r["actual"] or 0)}
@@ -286,22 +346,35 @@ class WorkspaceMixin:
         }
 
     def update_kpi(self, key, target=None, actual=None):
+        ws = self.workspace_id
         with self.conn.cursor() as cursor:
-            cursor.execute("SELECT key FROM kpi_metrics WHERE key = %s", (key,))
+            cursor.execute(
+                "SELECT key FROM kpi_metrics WHERE workspace_id = %s AND key = %s",
+                (ws, key),
+            )
             if not cursor.fetchone():
                 cursor.execute(
-                    "INSERT INTO kpi_metrics (key, target, actual) VALUES (%s, 0, 0)",
-                    (key,),
+                    """
+                    INSERT INTO kpi_metrics (workspace_id, key, target, actual)
+                    VALUES (%s, %s, 0, 0)
+                    """,
+                    (ws, key),
                 )
             if target is not None:
                 cursor.execute(
-                    "UPDATE kpi_metrics SET target = %s, updated_at = NOW() WHERE key = %s",
-                    (target, key),
+                    """
+                    UPDATE kpi_metrics SET target = %s, updated_at = NOW()
+                    WHERE workspace_id = %s AND key = %s
+                    """,
+                    (target, ws, key),
                 )
             if actual is not None:
                 cursor.execute(
-                    "UPDATE kpi_metrics SET actual = %s, updated_at = NOW() WHERE key = %s",
-                    (actual, key),
+                    """
+                    UPDATE kpi_metrics SET actual = %s, updated_at = NOW()
+                    WHERE workspace_id = %s AND key = %s
+                    """,
+                    (actual, ws, key),
                 )
         self.conn.commit()
         return self.get_kpis_dict().get(key, {"target": 0, "actual": 0})
@@ -309,7 +382,12 @@ class WorkspaceMixin:
     def get_weekly_notes(self):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM weekly_notes ORDER BY created_at ASC"
+                """
+                SELECT * FROM weekly_notes
+                WHERE workspace_id = %s
+                ORDER BY created_at ASC
+                """,
+                (self.workspace_id,),
             )
             rows = cursor.fetchall()
         return [
@@ -320,9 +398,10 @@ class WorkspaceMixin:
         with self.conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO weekly_notes (text) VALUES (%s) RETURNING *
+                INSERT INTO weekly_notes (workspace_id, text)
+                VALUES (%s, %s) RETURNING *
                 """,
-                (text.strip(),),
+                (self.workspace_id, text.strip()),
             )
             row = cursor.fetchone()
         self.conn.commit()
@@ -331,7 +410,12 @@ class WorkspaceMixin:
     def get_content_ideas(self):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM content_ideas ORDER BY created_at DESC"
+                """
+                SELECT * FROM content_ideas
+                WHERE workspace_id = %s
+                ORDER BY created_at DESC
+                """,
+                (self.workspace_id,),
             )
             rows = cursor.fetchall()
         return [
@@ -347,6 +431,7 @@ class WorkspaceMixin:
 
     def add_content_ideas_batch(self, ideas, source="ai"):
         created = []
+        ws = self.workspace_id
         with self.conn.cursor() as cursor:
             for idea in ideas:
                 text = idea.get("text", "").strip()
@@ -355,10 +440,10 @@ class WorkspaceMixin:
                 fmt = idea.get("format", "LinkedIn post")
                 cursor.execute(
                     """
-                    INSERT INTO content_ideas (text, format, source)
-                    VALUES (%s, %s, %s) RETURNING *
+                    INSERT INTO content_ideas (workspace_id, text, format, source)
+                    VALUES (%s, %s, %s, %s) RETURNING *
                     """,
-                    (text, fmt, source),
+                    (ws, text, fmt, source),
                 )
                 row = cursor.fetchone()
                 created.append(
@@ -371,8 +456,7 @@ class WorkspaceMixin:
                     }
                 )
         self.conn.commit()
-        content_count = len(self.get_content_ideas())
-        self.update_kpi("Content published", actual=content_count)
+        self.update_kpi("Content published", actual=len(self.get_content_ideas()))
         return created
 
     def add_content_idea(self, text, fmt="LinkedIn post"):
@@ -383,14 +467,16 @@ class WorkspaceMixin:
     def delete_content_idea(self, idea_id):
         with self.conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM content_ideas WHERE id = %s RETURNING id", (idea_id,)
+                """
+                DELETE FROM content_ideas
+                WHERE workspace_id = %s AND id = %s
+                RETURNING id
+                """,
+                (self.workspace_id, idea_id),
             )
             deleted = cursor.fetchone()
         self.conn.commit()
         if deleted:
-            content_count = len(
-                [i for i in self.get_content_ideas() if i["source"] == "custom"]
-            )
             self.update_kpi(
                 "Content published",
                 actual=len(self.get_content_ideas()),

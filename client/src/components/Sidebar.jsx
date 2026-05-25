@@ -1,5 +1,6 @@
 import Icon from './ui/Icon';
 import ThemeToggle from './ui/ThemeToggle';
+import { useAuth } from '../context/AuthContext';
 import { NAV_ITEMS } from '../data/constants';
 
 const PROVIDER_LABELS = {
@@ -17,6 +18,8 @@ export default function Sidebar({
   aiReady = false,
   aiProvider = 'anthropic',
 }) {
+  const { activeWorkspace, user } = useAuth();
+
   const handleNav = (id) => {
     onTabChange(id);
     onNavigate?.();
@@ -35,7 +38,9 @@ export default function Sidebar({
           </div>
           <div className="logo-copy">
             <div className="logo-text">Growth OS</div>
-            <div className="logo-sub">v3 · HealthTech workspace</div>
+            <div className="logo-sub">
+              {activeWorkspace?.name || 'Workspace'} · v3
+            </div>
           </div>
         </div>
       </div>
@@ -85,7 +90,9 @@ export default function Sidebar({
                 : 'Configure AI in Settings'}
             </span>
           </div>
-          <p className="sidebar-status-sub">30-day sprint mode</p>
+          <p className="sidebar-status-sub">
+            {user?.email || '30-day sprint mode'}
+          </p>
         </div>
       </div>
     </aside>

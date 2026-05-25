@@ -4,9 +4,29 @@ const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const V2_BASE = `${API_BASE}/v2`;
 const V3_BASE = `${API_BASE}/v3`;
 
+let authToken = null;
+let workspaceId = null;
+
+export function setApiAuth(token, wsId) {
+  authToken = token || null;
+  workspaceId = wsId != null ? Number(wsId) : null;
+}
+
+export function clearApiAuth() {
+  authToken = null;
+  workspaceId = null;
+}
+
+function buildHeaders(extra = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extra };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (workspaceId) headers['X-Workspace-Id'] = String(workspaceId);
+  return headers;
+}
+
 async function request(path, options = {}, base = API_BASE) {
   const res = await fetch(`${base}${path}`, {
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: buildHeaders(options.headers),
     ...options,
   });
 

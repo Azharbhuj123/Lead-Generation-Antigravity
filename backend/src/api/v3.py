@@ -1,20 +1,17 @@
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from src.agent.actions import run_action
 from src.agent.providers import ai_configured, list_google_models
+from src.auth.dependencies import get_current_user, get_tenant_db
 from src.config import APP_VERSION
 from src.data.settings_catalog import AI_AGENTS
 from src.services.dashboard_service import build_dashboard
 from src.utils.database import Database
 
 router = APIRouter(prefix="/api/v3", tags=["v3"])
-
-
-def _db():
-    return Database()
 
 
 class SettingsUpdate(BaseModel):
@@ -45,20 +42,16 @@ class AiRunRequest(BaseModel):
 
 
 @router.get("/health")
-def v3_health():
-    db = _db()
-    try:
-        settings = db.get_runtime_settings()
-        provider = settings.get("ai_provider") or "anthropic"
-        return {
-            "status": "ok",
-            "version": APP_VERSION,
-            "ai_ready": ai_configured(settings, provider),
-            "ai_provider": provider,
-            "ai_model": settings.get("ai_model") or "",
-        }
-    finally:
-        db.close()
+def v3_health(db: Annotated[Database, Depends(get_tenant_db)]):
+    settings = db.get_runtime_settings()
+    provider = settings.get("ai_provider") or "anthropic"
+    return {
+        "status": "ok",
+        "version": APP_VERSION,
+        "ai_ready": ai_configured(settings, provider),
+        "ai_provider": provider,
+        "ai_model": settings.get("ai_model") or "",
+    }
 
 
 @router.get("/agents")
@@ -79,139 +72,135 @@ def list_agents():
 
 
 @router.get("/google/models")
-def google_models_live():
+def google_models_live(
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
     """List Gemini models available for the saved Google API key (Settings UI)."""
-    db = _db()
+    settings = db.get_runtime_settings()
+    api_key = (settings.get("google_api_key") or "").strip()
+    if not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail="Save a Google API key in Settings first.",
+        )
     try:
-        settings = db.get_runtime_settings()
-        api_key = (settings.get("google_api_key") or "").strip()
-        if not api_key:
-            raise HTTPException(
-                status_code=400,
-                detail="Save a Google API key in Settings first.",
-            )
-        try:
-            models = list_google_models(api_key)
-        except RuntimeError as e:
-            raise HTTPException(status_code=502, detail=str(e)) from e
-        return {"models": models, "source": "google_api"}
-    finally:
-        db.close()
+        models = list_google_models(api_key)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return {"models": models, "source": "google_api"}
 
 
 @router.get("/settings")
-def get_settings():
-    db = _db()
-    try:
-        public = db.get_settings_public_view()
-        settings = db.get_runtime_settings()
-        provider = settings.get("ai_provider") or "anthropic"
-        return {
-            "version": APP_VERSION,
-            "settings": public,
-            "ai_ready": ai_configured(settings, provider),
-            "active_provider": provider,
-            "active_model": settings.get("ai_model") or "",
-        }
-    finally:
-        db.close()
+def get_settings(
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    public = db.get_settings_public_view()
+    settings = db.get_runtime_settings()
+    provider = settings.get("ai_provider") or "anthropic"
+    return {
+        "version": APP_VERSION,
+        "settings": public,
+        "ai_ready": ai_configured(settings, provider),
+        "active_provider": provider,
+        "active_model": settings.get("ai_model") or "",
+    }
 
 
 @router.put("/settings")
-def put_settings(body: SettingsUpdate):
-    db = _db()
+def put_settings(
+    body: SettingsUpdate,
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    updates = {
+        k: v
+        for k, v in body.model_dump(exclude_unset=True).items()
+        if v is not None
+    }
     try:
-        updates = {
-            k: v
-            for k, v in body.model_dump(exclude_unset=True).items()
-            if v is not None
-        }
-        try:
-            public = db.update_settings_bulk(updates)
-        except RuntimeError as e:
-            raise HTTPException(status_code=500, detail=str(e)) from e
-        settings = db.get_runtime_settings()
-        provider = settings.get("ai_provider") or "anthropic"
-        return {
-            "ok": True,
-            "settings": public,
-            "ai_ready": ai_configured(settings, provider),
-            "active_provider": provider,
-            "active_model": settings.get("ai_model") or "",
-        }
+        public = db.update_settings_bulk(updates)
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
-    finally:
-        db.close()
+    settings = db.get_runtime_settings()
+    provider = settings.get("ai_provider") or "anthropic"
+    return {
+        "ok": True,
+        "settings": public,
+        "ai_ready": ai_configured(settings, provider),
+        "active_provider": provider,
+        "active_model": settings.get("ai_model") or "",
+    }
 
 
 @router.get("/workspace")
-def get_workspace():
-    db = _db()
-    try:
-        snapshot = db.get_workspace_snapshot()
-        return {"version": APP_VERSION, **snapshot}
-    finally:
-        db.close()
+def get_workspace(
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    snapshot = db.get_workspace_snapshot()
+    return {"version": APP_VERSION, **snapshot}
 
 
 @router.get("/dashboard")
-def get_dashboard():
-    db = _db()
-    try:
-        workspace = db.get_workspace_snapshot()
-        return build_dashboard(workspace)
-    finally:
-        db.close()
+def get_dashboard(
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    workspace = db.get_workspace_snapshot()
+    return build_dashboard(workspace)
 
 
 @router.post("/ai/run")
-def ai_run(body: AiRunRequest):
-    db = _db()
+def ai_run(
+    body: AiRunRequest,
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    settings = db.get_runtime_settings()
+    provider = body.provider or settings.get("ai_provider") or "anthropic"
+    if not ai_configured(settings, provider):
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"AI agent not configured for {provider}. "
+                "Add your API key in Settings."
+            ),
+        )
+
+    workspace = db.get_workspace_snapshot()
     try:
-        settings = db.get_runtime_settings()
-        provider = body.provider or settings.get("ai_provider") or "anthropic"
-        if not ai_configured(settings, provider):
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    f"AI agent not configured for {provider}. "
-                    "Add your API key in Settings."
-                ),
-            )
+        result = run_action(
+            body.action,
+            body.payload,
+            workspace,
+            settings=settings,
+            provider=body.provider,
+            model=body.model,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
 
-        workspace = db.get_workspace_snapshot()
-        try:
-            result = run_action(
-                body.action,
-                body.payload,
-                workspace,
-                settings=settings,
-                provider=body.provider,
-                model=body.model,
-            )
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e)) from e
-        except RuntimeError as e:
-            raise HTTPException(status_code=502, detail=str(e)) from e
-
-        if body.action == "content_ideas" and result.get("type") == "json":
-            created = db.add_content_ideas_batch(result["content"], source="ai")
-            return {
-                "action": body.action,
-                "type": "json",
-                "content": created,
-                "persisted": True,
-                "provider": provider,
-                "model": body.model or settings.get("ai_model"),
-            }
-
+    if body.action == "content_ideas" and result.get("type") == "json":
+        created = db.add_content_ideas_batch(result["content"], source="ai")
         return {
             "action": body.action,
-            **result,
-            "persisted": False,
+            "type": "json",
+            "content": created,
+            "persisted": True,
             "provider": provider,
             "model": body.model or settings.get("ai_model"),
         }
-    finally:
-        db.close()
+
+    return {
+        "action": body.action,
+        **result,
+        "persisted": False,
+        "provider": provider,
+        "model": body.model or settings.get("ai_model"),
+    }
