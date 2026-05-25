@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import './App.css';
 import Sidebar from './components/Sidebar';
+import Icon from './components/ui/Icon';
 import DashboardPanel from './components/panels/DashboardPanel';
 import LeadsPanel from './components/panels/LeadsPanel';
 import OutreachPanel from './components/panels/OutreachPanel';
@@ -58,7 +59,7 @@ function AppShell() {
         aria-controls="app-sidebar"
         onClick={() => setMenuOpen((open) => !open)}
       >
-        {menuOpen ? '✕' : '☰'}
+        <Icon name={menuOpen ? 'x' : 'menu'} size={20} />
       </button>
 
       <div

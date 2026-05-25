@@ -98,12 +98,43 @@ Speak soon!`,
 ];
 
 export const NAV_ITEMS = [
-  { id: 'dashboard', icon: '⬛', label: 'Dashboard' },
-  { id: 'leads', icon: '◎', label: 'Leads', badge: true },
-  { id: 'outreach', icon: '↗', label: 'Outreach' },
-  { id: 'content', icon: '✦', label: 'Content AI' },
-  { id: 'offers', icon: '◈', label: 'Offers' },
-  { id: 'tracker', icon: '▦', label: 'Tracker' },
+  {
+    id: 'dashboard',
+    icon: 'layout-dashboard',
+    label: 'Dashboard',
+    hint: 'Metrics & daily brief',
+  },
+  {
+    id: 'leads',
+    icon: 'users',
+    label: 'Leads',
+    hint: 'Pipeline & fetch',
+    badge: true,
+  },
+  {
+    id: 'outreach',
+    icon: 'send',
+    label: 'Outreach',
+    hint: 'Messages & follow-ups',
+  },
+  {
+    id: 'content',
+    icon: 'sparkles',
+    label: 'Content AI',
+    hint: 'Ideas & drafts',
+  },
+  {
+    id: 'offers',
+    icon: 'package',
+    label: 'Offers',
+    hint: 'Packages & pricing',
+  },
+  {
+    id: 'tracker',
+    icon: 'bar-chart',
+    label: 'Tracker',
+    hint: 'KPIs & sprint',
+  },
 ];
 
 export const INITIAL_STATE = {

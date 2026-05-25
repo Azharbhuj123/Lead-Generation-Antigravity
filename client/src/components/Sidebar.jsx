@@ -1,3 +1,4 @@
+import Icon from './ui/Icon';
 import { NAV_ITEMS } from '../data/constants';
 
 export default function Sidebar({
@@ -18,45 +19,59 @@ export default function Sidebar({
       id="app-sidebar"
       aria-label="Main navigation"
     >
-      <div className="sidebar-logo">
+      <div className="sidebar-brand">
         <div className="logo-mark">
           <div className="logo-icon" aria-hidden="true">
-            ⚕
+            <Icon name="activity" size={18} />
           </div>
-          <div>
+          <div className="logo-copy">
             <div className="logo-text">Growth OS</div>
-            <div className="logo-sub">HealthTech</div>
+            <div className="logo-sub">HealthTech workspace</div>
           </div>
         </div>
       </div>
-      <nav className="nav" aria-label="App sections">
-        {NAV_ITEMS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
-            onClick={() => handleNav(item.id)}
-            aria-current={activeTab === item.id ? 'page' : undefined}
-          >
-            <span className="nav-icon" aria-hidden="true">
-              {item.icon}
-            </span>
-            <span className="nav-label">{item.label}</span>
-            {item.badge && (
-              <span className="nav-badge" aria-label={`${leadCount} leads`}>
-                {leadCount}
-              </span>
-            )}
-          </button>
-        ))}
+
+      <nav className="sidebar-nav" aria-label="App sections">
+        <p className="sidebar-nav-heading">Menu</p>
+        <ul className="nav-list">
+          {NAV_ITEMS.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  className={`nav-item ${isActive ? 'active' : ''}`}
+                  onClick={() => handleNav(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <span className="nav-icon-wrap" aria-hidden="true">
+                    <Icon name={item.icon} size={18} />
+                  </span>
+                  <span className="nav-copy">
+                    <span className="nav-label">{item.label}</span>
+                    {item.hint && (
+                      <span className="nav-hint">{item.hint}</span>
+                    )}
+                  </span>
+                  {item.badge && leadCount > 0 && (
+                    <span className="nav-badge" aria-label={`${leadCount} leads`}>
+                      {leadCount > 99 ? '99+' : leadCount}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
+
       <div className="sidebar-footer">
-        <div className="ai-status">
-          <div className="ai-dot" aria-hidden="true" />
-          Claude AI active
-        </div>
-        <div style={{ marginTop: 6, color: 'var(--text3)' }}>
-          30-day sprint mode
+        <div className="sidebar-status-card">
+          <div className="ai-status">
+            <span className="ai-dot" aria-hidden="true" />
+            <span>Claude AI ready</span>
+          </div>
+          <p className="sidebar-status-sub">30-day sprint mode</p>
         </div>
       </div>
     </aside>
