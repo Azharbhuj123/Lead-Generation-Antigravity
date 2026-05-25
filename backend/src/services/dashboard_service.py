@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 
+from src.config import APP_VERSION
 from src.data.workspace_defaults import (
     BUILD_PLAN,
     HOT_STAGES,
@@ -120,7 +121,7 @@ def build_dashboard(workspace: dict) -> dict:
         )
 
     return {
-        "version": "2.0.0",
+        "version": APP_VERSION,
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "metrics": [
             {

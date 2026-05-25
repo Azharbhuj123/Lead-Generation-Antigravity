@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from src.agent.client import complete, complete_json
+from src.agent.providers import complete, complete_json
 
 
 def _lead_lines(leads, limit=12):
@@ -17,7 +17,24 @@ def _lead_lines(leads, limit=12):
     )
 
 
-def run_action(action: str, payload: dict, workspace: dict) -> dict:
+def run_action(
+    action: str,
+    payload: dict,
+    workspace: dict,
+    settings: dict | None = None,
+    provider: str | None = None,
+    model: str | None = None,
+) -> dict:
+    def _complete(prompt: str, max_tokens: int | None = None) -> str:
+        return complete(
+            prompt, settings, provider=provider, model=model, max_tokens=max_tokens
+        )
+
+    def _complete_json(prompt: str, max_tokens: int | None = None):
+        return complete_json(
+            prompt, settings, provider=provider, model=model, max_tokens=max_tokens
+        )
+
     leads = workspace.get("leads") or []
     outreach = workspace.get("outreach") or []
     offers = workspace.get("offers") or []
@@ -47,7 +64,7 @@ Data:
 - Today's date: {datetime.now(timezone.utc).strftime('%a %d %b %Y')}
 
 Give: 1) What's the biggest opportunity right now, 2) The #1 action to take today, 3) One warning or risk to watch."""
-        return {"type": "text", "content": complete(prompt)}
+        return {"type": "text", "content": _complete(prompt)}
 
     if action == "lead_scoring":
         prompt = f"""You are a B2B sales coach for health tech. Score and prioritise these leads.
@@ -55,7 +72,7 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
 {_lead_lines(leads, 15)}
 
 Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentence overall recommendation."""
-        return {"type": "text", "content": complete(prompt, max_tokens=1500)}
+        return {"type": "text", "content": _complete(prompt, max_tokens=1500)}
 
     if action == "outreach_message":
         name = payload.get("name", "").strip()
@@ -71,7 +88,7 @@ Rules:
 - One clear CTA (book a call or reply)
 - Professional but warm, no hype
 - Do not use placeholder brackets — write ready-to-send copy"""
-        return {"type": "text", "content": complete(prompt)}
+        return {"type": "text", "content": _complete(prompt)}
 
     if action == "content_generate":
         topic = payload.get("topic", "").strip()
@@ -83,7 +100,7 @@ Topic / angle: {topic}
 Tone: {tone}
 
 Make it specific, valuable, and credible. Include a hook, body, and CTA. No placeholder text."""
-        return {"type": "text", "content": complete(prompt, max_tokens=2000)}
+        return {"type": "text", "content": _complete(prompt, max_tokens=2000)}
 
     if action == "content_ideas":
         prompt = """Generate exactly 5 content ideas for a health tech growth brand in Pakistan.
@@ -93,7 +110,7 @@ Return ONLY valid JSON array (no markdown):
 
 Mix formats: LinkedIn post, Twitter/X thread, case study outline, newsletter intro, video hook.
 Topics: clinics, telehealth, EMR, patient acquisition, founder lessons."""
-        ideas = complete_json(prompt)
+        ideas = _complete_json(prompt)
         if not isinstance(ideas, list):
             raise ValueError("AI returned invalid ideas format")
         return {"type": "json", "content": ideas}
@@ -112,7 +129,7 @@ Current offer stack:
 {stack}
 
 Analyse: 1) Which offer to lead with and why, 2) One pricing or packaging tweak, 3) Sharpest ICP focus for the next 14 days. Be concise and actionable (under 250 words)."""
-        return {"type": "text", "content": complete(prompt)}
+        return {"type": "text", "content": _complete(prompt)}
 
     if action == "weekly_analysis":
         kpi_lines = "\n".join(
@@ -139,6 +156,6 @@ Recent reflections:
 {note_text}
 
 Give: 1) Honest score /10 for the week, 2) What worked, 3) What to fix, 4) Top 3 priorities for next week. Under 300 words."""
-        return {"type": "text", "content": complete(prompt, max_tokens=1500)}
+        return {"type": "text", "content": _complete(prompt, max_tokens=1500)}
 
     raise ValueError(f"Unknown AI action: {action}")

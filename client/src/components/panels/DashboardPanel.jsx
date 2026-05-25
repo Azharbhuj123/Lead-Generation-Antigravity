@@ -146,7 +146,7 @@ export default function DashboardPanel() {
             <section className="dash-hero" aria-label="Today at a glance">
               <div className="dash-hero-copy">
                 <p className="dash-hero-eyebrow">
-                  {hero?.tagline ?? 'Growth OS v2 · HealthTech'}
+                  {hero?.tagline ?? 'Growth OS v3 · HealthTech'}
                 </p>
                 <h1 className="dash-hero-title">
                   {`You have ${hero?.leadCount ?? 0} lead${hero?.leadCount === 1 ? '' : 's'} in play`}

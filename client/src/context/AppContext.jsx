@@ -18,14 +18,17 @@ import {
   deleteLead,
   deleteOffer,
   deleteOutreach,
+  fetchAgents,
   fetchDashboard,
   fetchLead,
+  fetchSettings,
   fetchWorkspace,
   getScraperStatus,
   runAiAction,
   runScraper,
   updateKpiApi,
   updateLead,
+  updateSettings,
 } from '../services/api';
 import { formToCreatePayload, formToUpdatePayload } from '../utils/leadForm';
 
@@ -52,6 +55,29 @@ export function AppProvider({ children }) {
   const [workspaceError, setWorkspaceError] = useState(null);
   const [scraperRunning, setScraperRunning] = useState(false);
   const [scrapeStatus, setScrapeStatus] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [settingsLoading, setSettingsLoading] = useState(true);
+  const [settingsError, setSettingsError] = useState(null);
+  const [agents, setAgents] = useState([]);
+  const [aiProvider, setAiProvider] = useState('anthropic');
+  const [aiModel, setAiModel] = useState('');
+  const [aiReady, setAiReady] = useState(false);
+
+  const refreshSettings = useCallback(async () => {
+    setSettingsError(null);
+    const [agentsList, settingsRes] = await Promise.all([
+      fetchAgents(),
+      fetchSettings(),
+    ]);
+    setAgents(agentsList);
+    setSettings(settingsRes.settings ?? {});
+    setAiReady(Boolean(settingsRes.ai_ready));
+    const prov = settingsRes.active_provider || 'anthropic';
+    const mdl = settingsRes.active_model || '';
+    setAiProvider(prov);
+    setAiModel(mdl);
+    return settingsRes;
+  }, []);
 
   const refreshWorkspace = useCallback(async () => {
     setWorkspaceError(null);
@@ -69,23 +95,29 @@ export function AppProvider({ children }) {
 
     (async () => {
       setWorkspaceLoading(true);
+      setSettingsLoading(true);
       try {
-        if (!cancelled) await refreshWorkspace();
+        if (!cancelled) {
+          await Promise.all([refreshWorkspace(), refreshSettings()]);
+        }
       } catch (e) {
         if (!cancelled) {
-          setWorkspaceError(
-            e.message || 'Failed to load workspace. Is the API running?'
-          );
+          const msg = e.message || 'Failed to load workspace. Is the API running?';
+          setWorkspaceError(msg);
+          setSettingsError(msg);
         }
       } finally {
-        if (!cancelled) setWorkspaceLoading(false);
+        if (!cancelled) {
+          setWorkspaceLoading(false);
+          setSettingsLoading(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [refreshWorkspace]);
+  }, [refreshWorkspace, refreshSettings]);
 
   useEffect(() => {
     if (!scraperRunning) return undefined;
@@ -231,8 +263,22 @@ export function AppProvider({ children }) {
     await refreshWorkspace();
   };
 
+  const saveSettings = async (payload) => {
+    const res = await updateSettings(payload);
+    setSettings(res.settings ?? {});
+    setAiReady(Boolean(res.ai_ready));
+    if (res.active_provider) setAiProvider(res.active_provider);
+    if (res.active_model) setAiModel(res.active_model);
+    if (payload.ai_provider) setAiProvider(payload.ai_provider);
+    if (payload.ai_model) setAiModel(payload.ai_model);
+    return res;
+  };
+
   const runAi = async (action, payload = {}) => {
-    const result = await runAiAction(action, payload);
+    const result = await runAiAction(action, payload, {
+      provider: aiProvider,
+      model: aiModel || undefined,
+    });
     if (result.persisted) {
       await refreshWorkspace();
     }
@@ -314,6 +360,17 @@ export function AppProvider({ children }) {
     updateKpi,
     saveWeeklyNote,
     runAi,
+    settings,
+    settingsLoading,
+    settingsError,
+    agents,
+    aiProvider,
+    aiModel,
+    aiReady,
+    setAiProvider,
+    setAiModel,
+    saveSettings,
+    refreshSettings,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

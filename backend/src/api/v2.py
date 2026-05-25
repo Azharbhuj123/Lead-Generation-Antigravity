@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from src.agent.actions import run_action
-from src.agent.client import ai_configured
+from src.agent.providers import ai_configured
 from src.config import APP_VERSION
 from src.services.dashboard_service import build_dashboard
 from src.utils.database import Database
@@ -56,11 +56,17 @@ class AiRunRequest(BaseModel):
 
 @router.get("/health")
 def v2_health():
-    return {
-        "status": "ok",
-        "version": APP_VERSION,
-        "ai_ready": ai_configured(),
-    }
+    db = _db()
+    try:
+        settings = db.get_runtime_settings()
+        provider = settings.get("ai_provider") or "anthropic"
+        return {
+            "status": "ok",
+            "version": APP_VERSION,
+            "ai_ready": ai_configured(settings, provider),
+        }
+    finally:
+        db.close()
 
 
 @router.get("/workspace")
@@ -173,17 +179,21 @@ def remove_content_idea(idea_id: int):
 
 @router.post("/ai/run")
 def ai_run(body: AiRunRequest):
-    if not ai_configured():
-        raise HTTPException(
-            status_code=503,
-            detail="AI agent not configured. Set ANTHROPIC_API_KEY in backend/.env",
-        )
-
     db = _db()
     try:
+        settings = db.get_runtime_settings()
+        provider = settings.get("ai_provider") or "anthropic"
+        if not ai_configured(settings, provider):
+            raise HTTPException(
+                status_code=503,
+                detail="AI agent not configured. Add your API key in Settings.",
+            )
+
         workspace = db.get_workspace_snapshot()
         try:
-            result = run_action(body.action, body.payload, workspace)
+            result = run_action(
+                body.action, body.payload, workspace, settings=settings
+            )
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         except RuntimeError as e:

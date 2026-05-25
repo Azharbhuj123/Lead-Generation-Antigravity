@@ -1,5 +1,6 @@
 const API_BASE = import.meta.env.VITE_API_URL || '/api';
 const V2_BASE = `${API_BASE}/v2`;
+const V3_BASE = `${API_BASE}/v3`;
 
 async function request(path, options = {}, base = API_BASE) {
   const res = await fetch(`${base}${path}`, {
@@ -30,6 +31,10 @@ async function request(path, options = {}, base = API_BASE) {
 
 function v2(path, options) {
   return request(path, options, V2_BASE);
+}
+
+function v3(path, options) {
+  return request(path, options, V3_BASE);
 }
 
 // —— v1 leads & scraper (unchanged paths) ——
@@ -77,10 +82,32 @@ export async function checkHealth() {
   return request('/health');
 }
 
-// —— v2 workspace ——
+// —— v3 settings & agents ——
+
+export async function fetchAgents() {
+  const data = await v3('/agents');
+  return data.agents ?? [];
+}
+
+export async function fetchSettings() {
+  return v3('/settings');
+}
+
+export async function updateSettings(payload) {
+  return v3('/settings', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function v3Health() {
+  return v3('/health');
+}
+
+// —— v3 workspace (preferred) ——
 
 export async function fetchWorkspace() {
-  const data = await v2('/workspace');
+  const data = await v3('/workspace');
   return {
     version: data.version,
     leads: data.leads ?? [],
@@ -95,7 +122,7 @@ export async function fetchWorkspace() {
 }
 
 export async function fetchDashboard() {
-  return v2('/dashboard');
+  return v3('/dashboard');
 }
 
 export async function createOutreach(entry) {
@@ -145,12 +172,17 @@ export async function deleteContentIdea(id) {
   return v2(`/content-ideas/${id}`, { method: 'DELETE' });
 }
 
-export async function runAiAction(action, payload = {}) {
-  const result = await v2('/ai/run', {
+export async function runAiAction(action, payload = {}, { provider, model } = {}) {
+  const result = await v3('/ai/run', {
     method: 'POST',
-    body: JSON.stringify({ action, payload }),
+    body: JSON.stringify({
+      action,
+      payload,
+      ...(provider ? { provider } : {}),
+      ...(model ? { model } : {}),
+    }),
   });
   return result;
 }
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '3.0.0';

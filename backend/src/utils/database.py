@@ -4,6 +4,7 @@ import psycopg2
 from psycopg2.extras import RealDictCursor
 
 from src.config import validate_database_url
+from src.utils.settings_db import SettingsMixin
 from src.utils.workspace_db import WorkspaceMixin
 
 
@@ -36,7 +37,7 @@ def _row_to_api(row):
     }
 
 
-class Database(WorkspaceMixin):
+class Database(SettingsMixin, WorkspaceMixin):
     def __init__(self):
         dsn = validate_database_url()
         try:
@@ -52,7 +53,9 @@ class Database(WorkspaceMixin):
             raise RuntimeError(f"PostgreSQL connection failed: {hint}") from e
         self.create_tables()
         self.create_workspace_tables()
+        self.create_settings_tables()
         self.seed_workspace_if_empty()
+        self.seed_settings_from_env()
 
     def create_tables(self):
         with self.conn.cursor() as cursor:

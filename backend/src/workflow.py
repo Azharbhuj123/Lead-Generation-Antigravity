@@ -37,12 +37,16 @@ async def run_workflow(max_keywords: int | None = None):
     started = datetime.now()
     print(f"\n--- Starting Lead Generation Workflow: {started} ---")
 
+    db = Database()
     if max_keywords is None:
-        max_keywords = SCRAPE_UI_MAX_KEYWORDS
+        max_keywords = db.get_setting_int(
+            "scrape_ui_max_keywords", SCRAPE_UI_MAX_KEYWORDS
+        )
     keywords = KEYWORDS if max_keywords <= 0 else KEYWORDS[:max_keywords]
 
-    db = Database()
-    sheets = GoogleSheets()
+    runtime = db.get_runtime_settings()
+    sheet_id = runtime.get("google_sheet_id") or ""
+    sheets = GoogleSheets(sheet_id=sheet_id or None)
 
     scrapers = [
         RemoteOKScraper(),
@@ -79,7 +83,7 @@ async def run_workflow(max_keywords: int | None = None):
                             }
                         )
                         all_new_leads.append(lead)
-                        Notifier.notify_high_value(lead)
+                        Notifier.notify_high_value(lead, runtime)
             await scraper.close()
         except Exception as e:
             msg = f"{scraper.platform_name}: {e}"

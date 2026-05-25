@@ -2,12 +2,20 @@ import Icon from './ui/Icon';
 import ThemeToggle from './ui/ThemeToggle';
 import { NAV_ITEMS } from '../data/constants';
 
+const PROVIDER_LABELS = {
+  anthropic: 'Claude',
+  openai: 'OpenAI',
+  google: 'Gemini',
+};
+
 export default function Sidebar({
   activeTab,
   onTabChange,
   leadCount,
   isOpen = false,
   onNavigate,
+  aiReady = false,
+  aiProvider = 'anthropic',
 }) {
   const handleNav = (id) => {
     onTabChange(id);
@@ -27,7 +35,7 @@ export default function Sidebar({
           </div>
           <div className="logo-copy">
             <div className="logo-text">Growth OS</div>
-            <div className="logo-sub">v2 · HealthTech workspace</div>
+            <div className="logo-sub">v3 · HealthTech workspace</div>
           </div>
         </div>
       </div>
@@ -69,9 +77,13 @@ export default function Sidebar({
       <div className="sidebar-footer">
         <ThemeToggle className="sidebar-theme-toggle" />
         <div className="sidebar-status-card">
-          <div className="ai-status">
+          <div className={`ai-status ${aiReady ? '' : 'ai-status-off'}`}>
             <span className="ai-dot" aria-hidden="true" />
-            <span>Claude AI ready</span>
+            <span>
+              {aiReady
+                ? `${PROVIDER_LABELS[aiProvider] || aiProvider} AI ready`
+                : 'Configure AI in Settings'}
+            </span>
           </div>
           <p className="sidebar-status-sub">30-day sprint mode</p>
         </div>

@@ -3,11 +3,13 @@ from google.oauth2.service_account import Credentials
 from googleapiclient.discovery import build
 from src.config import GOOGLE_SHEET_ID, GOOGLE_SHEET_NAME
 
+
 class GoogleSheets:
-    def __init__(self):
+    def __init__(self, sheet_id: str | None = None):
         self.creds_path = 'service_account.json'
         self.scopes = ['https://www.googleapis.com/auth/spreadsheets']
         self.service = None
+        self.sheet_id = sheet_id or GOOGLE_SHEET_ID
         
         if os.path.exists(self.creds_path):
             self.creds = Credentials.from_service_account_file(self.creds_path, scopes=self.scopes)
@@ -16,7 +18,7 @@ class GoogleSheets:
             print("Warning: service_account.json not found. Google Sheets integration disabled.")
 
     def append_leads(self, leads):
-        if not self.service or not GOOGLE_SHEET_ID:
+        if not self.service or not self.sheet_id:
             return
 
         values = []
@@ -44,7 +46,7 @@ class GoogleSheets:
         
         try:
             self.service.spreadsheets().values().append(
-                spreadsheetId=GOOGLE_SHEET_ID,
+                spreadsheetId=self.sheet_id,
                 range=range_name,
                 valueInputOption='USER_ENTERED',
                 body=body

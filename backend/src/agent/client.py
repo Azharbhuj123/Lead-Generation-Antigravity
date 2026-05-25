@@ -1,51 +1,27 @@
-import json
+"""Legacy shim — v3 uses agent.providers with DB-backed settings."""
 
-import requests
+from src.agent.providers import ai_configured as _ai_configured
+from src.agent.providers import complete as _complete
+from src.agent.providers import complete_json as _complete_json
+from src.config import ANTHROPIC_API_KEY, ANTHROPIC_MODEL, AI_MAX_TOKENS_DEFAULT
 
-from src.config import (
-    AI_MAX_TOKENS_DEFAULT,
-    ANTHROPIC_API_KEY,
-    ANTHROPIC_MODEL,
-)
+
+def _env_settings() -> dict:
+    return {
+        "ai_provider": "anthropic",
+        "ai_model": ANTHROPIC_MODEL,
+        "ai_max_tokens": str(AI_MAX_TOKENS_DEFAULT),
+        "anthropic_api_key": ANTHROPIC_API_KEY or "",
+    }
 
 
 def ai_configured() -> bool:
-    return bool(ANTHROPIC_API_KEY and ANTHROPIC_API_KEY.strip())
+    return _ai_configured(_env_settings(), "anthropic")
 
 
 def complete(prompt: str, max_tokens: int | None = None) -> str:
-    if not ai_configured():
-        raise RuntimeError(
-            "Anthropic API key not configured. Set ANTHROPIC_API_KEY in backend/.env"
-        )
-
-    res = requests.post(
-        "https://api.anthropic.com/v1/messages",
-        headers={
-            "Content-Type": "application/json",
-            "x-api-key": ANTHROPIC_API_KEY,
-            "anthropic-version": "2023-06-01",
-        },
-        json={
-            "model": ANTHROPIC_MODEL,
-            "max_tokens": max_tokens or AI_MAX_TOKENS_DEFAULT,
-            "messages": [{"role": "user", "content": prompt}],
-        },
-        timeout=120,
-    )
-
-    if not res.ok:
-        raise RuntimeError(res.text or f"Anthropic API error ({res.status_code})")
-
-    data = res.json()
-    blocks = data.get("content") or []
-    for block in blocks:
-        if block.get("type") == "text":
-            return block.get("text") or ""
-    return "No response."
+    return _complete(prompt, _env_settings(), max_tokens=max_tokens)
 
 
 def complete_json(prompt: str, max_tokens: int | None = None):
-    text = complete(prompt, max_tokens=max_tokens)
-    clean = text.replace("```json", "").replace("```", "").strip()
-    return json.loads(clean)
+    return _complete_json(prompt, _env_settings(), max_tokens=max_tokens)

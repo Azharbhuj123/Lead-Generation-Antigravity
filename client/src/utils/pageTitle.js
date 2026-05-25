@@ -1,5 +1,5 @@
-export const APP_VERSION = '2.0.0';
-export const APP_NAME = 'Growth OS v2';
+export const APP_VERSION = '3.0.0';
+export const APP_NAME = 'Growth OS v3';
 
 export const TAB_PAGE_TITLES = {
   dashboard: 'Command Center',
@@ -8,6 +8,7 @@ export const TAB_PAGE_TITLES = {
   content: 'Content AI',
   offers: 'Offer Positioning',
   tracker: 'Performance Tracker',
+  settings: 'API Settings',
 };
 
 /** Default subtitle + icon per section (dashboard date is set in the panel). */
@@ -37,6 +38,11 @@ export const TAB_PAGE_META = {
     eyebrow: 'Tracker',
     icon: 'bar-chart',
     subtitle: 'KPIs, sprint plan, and weekly coaching',
+  },
+  settings: {
+    eyebrow: 'Settings',
+    icon: 'settings',
+    subtitle: 'AI providers, scraper limits, and notification integrations',
   },
 };
 

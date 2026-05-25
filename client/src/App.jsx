@@ -8,6 +8,7 @@ import OutreachPanel from './components/panels/OutreachPanel';
 import ContentPanel from './components/panels/ContentPanel';
 import OffersPanel from './components/panels/OffersPanel';
 import TrackerPanel from './components/panels/TrackerPanel';
+import SettingsPanel from './components/panels/SettingsPanel';
 import { AppProvider, useApp } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { setDocumentTitle } from './utils/pageTitle';
@@ -19,10 +20,11 @@ const PANELS = {
   content: ContentPanel,
   offers: OffersPanel,
   tracker: TrackerPanel,
+  settings: SettingsPanel,
 };
 
 function AppShell() {
-  const { activeTab, setActiveTab, state } = useApp();
+  const { activeTab, setActiveTab, state, aiReady, aiProvider } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -83,6 +85,8 @@ function AppShell() {
         leadCount={state.leads.length}
         isOpen={menuOpen}
         onNavigate={closeMenu}
+        aiReady={aiReady}
+        aiProvider={aiProvider}
       />
 
       <main className="main" id="main-content">

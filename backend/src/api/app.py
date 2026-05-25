@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from src.api.v2 import router as v2_router
+from src.api.v3 import router as v3_router
 from src.config import APP_VERSION, CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWORDS
 from src.utils.database import Database
 from src.workflow import check_scraper_dependencies, run_workflow
@@ -35,6 +36,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(title="Growth OS API", version=APP_VERSION, lifespan=lifespan)
 app.include_router(v2_router)
+app.include_router(v3_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -94,13 +96,27 @@ def _get_db():
     return Database()
 
 
+def _scrape_keyword_default() -> int:
+    try:
+        db = _get_db()
+        try:
+            return db.get_setting_int(
+                "scrape_ui_max_keywords", SCRAPE_UI_MAX_KEYWORDS
+            )
+        finally:
+            db.close()
+    except Exception:
+        return SCRAPE_UI_MAX_KEYWORDS
+
+
 def _build_scrape_status(message: Optional[str] = None) -> ScrapeStatus:
     result = _scrape_state.get("last_result") or {}
     running = _scrape_state["running"]
+    default_kw = _scrape_keyword_default()
 
     if message is None:
         if running:
-            kw = result.get("keywords_used") or SCRAPE_UI_MAX_KEYWORDS
+            kw = result.get("keywords_used") or default_kw
             message = f"Scraping RemoteOK & Bark ({kw} keywords each)…"
         elif _scrape_state.get("last_error"):
             message = f"Scrape failed: {_scrape_state['last_error']}"
@@ -254,7 +270,7 @@ async def trigger_scrape(
     if dep_error:
         raise HTTPException(status_code=503, detail=dep_error)
 
-    limit = SCRAPE_UI_MAX_KEYWORDS if max_keywords is None else max_keywords
+    limit = _scrape_keyword_default() if max_keywords is None else max_keywords
     kw_label = "all" if limit <= 0 else str(limit)
 
     _scrape_state["task"] = asyncio.create_task(_run_scrape_job(limit))

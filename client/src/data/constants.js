@@ -135,6 +135,12 @@ export const NAV_ITEMS = [
     label: 'Tracker',
     hint: 'KPIs & sprint',
   },
+  {
+    id: 'settings',
+    icon: 'settings',
+    label: 'Settings',
+    hint: 'AI keys & integrations',
+  },
 ];
 
 export const INITIAL_STATE = {
