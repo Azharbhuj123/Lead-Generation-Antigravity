@@ -7,8 +7,12 @@ import CustomSelect from '../ui/CustomSelect';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+
+const OFFERS_META = TAB_PAGE_META.offers;
 import { formatValue } from '../../utils/helpers';
 
 const OFFER_TYPE_OPTIONS = [
@@ -180,38 +184,34 @@ Be direct. No generic advice.`;
 
   return (
     <>
-      <header className="topbar offers-topbar">
-        <div>
-          <div className="page-title">Offer Positioning</div>
-          <div className="page-sub">
-            <Icon name="package" size={12} className="page-sub-icon" />
-            Packages and promises that convert
-          </div>
-        </div>
-        <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={scrollToForm}
-          >
-            <Icon name="plus" size={14} />
-            New offer
-          </button>
-          <button
-            type="button"
-            className="btn btn-ai"
-            onClick={aiRefineOffer}
-            disabled={ai.loading || !state.offers.length}
-          >
-            {ai.loading ? (
-              <Spinner size="sm" />
-            ) : (
-              <Icon name="sparkles" size={16} />
-            )}
-            {ai.loading ? 'Analysing…' : 'AI refine positioning'}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        className="offers-topbar"
+        title={TAB_PAGE_TITLES.offers}
+        subtitle={OFFERS_META.subtitle}
+        icon={OFFERS_META.icon}
+        eyebrow={OFFERS_META.eyebrow}
+        actions={
+          <>
+            <button type="button" className="btn" onClick={scrollToForm}>
+              <Icon name="plus" size={16} />
+              New offer
+            </button>
+            <button
+              type="button"
+              className="btn btn-ai"
+              onClick={aiRefineOffer}
+              disabled={ai.loading || !state.offers.length}
+            >
+              {ai.loading ? (
+                <Spinner size="sm" />
+              ) : (
+                <Icon name="sparkles" size={16} />
+              )}
+              {ai.loading ? 'Analysing…' : 'AI refine positioning'}
+            </button>
+          </>
+        }
+      />
 
       <div className="content offers-content">
         {toast && (

@@ -4,9 +4,13 @@ import SprintWeekList from '../SprintWeekList';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 import { formatTimestamp, formatTodayDate, formatValue } from '../../utils/helpers';
+
+const DASH_META = TAB_PAGE_META.dashboard;
 
 const OUTREACH_DAILY_TARGET = 10;
 
@@ -180,38 +184,38 @@ Give: 1) What's the biggest opportunity right now, 2) The #1 action to take toda
 
   return (
     <>
-      <header className="topbar dash-topbar">
-        <div>
-          <div className="page-title">Command Center</div>
-          <div className="page-sub">
-            <Icon name="calendar" size={12} className="page-sub-icon" />
-            {formatTodayDate()}
-          </div>
-        </div>
-        <div className="topbar-actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => setActiveTab('leads')}
-          >
-            <Icon name="users" size={16} />
-            View leads
-          </button>
-          <button
-            type="button"
-            className="btn btn-ai"
-            onClick={aiDailyBrief}
-            disabled={brief.loading}
-          >
-            {brief.loading ? (
-              <Spinner size="sm" />
-            ) : (
-              <Icon name="sparkles" size={16} />
-            )}
-            {brief.loading ? 'Generating…' : 'AI daily brief'}
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        className="dash-topbar"
+        title={TAB_PAGE_TITLES.dashboard}
+        subtitle={formatTodayDate()}
+        icon={DASH_META.icon}
+        eyebrow={DASH_META.eyebrow}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setActiveTab('leads')}
+            >
+              <Icon name="users" size={16} />
+              View leads
+            </button>
+            <button
+              type="button"
+              className="btn btn-ai"
+              onClick={aiDailyBrief}
+              disabled={brief.loading}
+            >
+              {brief.loading ? (
+                <Spinner size="sm" />
+              ) : (
+                <Icon name="sparkles" size={16} />
+              )}
+              {brief.loading ? 'Generating…' : 'AI daily brief'}
+            </button>
+          </>
+        }
+      />
 
       <div className="content dashboard-content">
         {leadsError && (

@@ -7,8 +7,12 @@ import CustomSelect from '../ui/CustomSelect';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+
+const CONTENT_META = TAB_PAGE_META.content;
 
 const FORMAT_OPTIONS = [
   { value: 'LinkedIn post', label: 'LinkedIn post' },
@@ -294,15 +298,13 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
 
   return (
     <>
-      <header className="topbar content-topbar">
-        <div>
-          <div className="page-title">Content AI</div>
-          <div className="page-sub">
-            <Icon name="sparkles" size={12} className="page-sub-icon" />
-            Authority content for health tech growth
-          </div>
-        </div>
-        <div className="topbar-actions">
+      <PageHeader
+        className="content-topbar"
+        title={TAB_PAGE_TITLES.content}
+        subtitle={CONTENT_META.subtitle}
+        icon={CONTENT_META.icon}
+        eyebrow={CONTENT_META.eyebrow}
+        actions={
           <button
             type="button"
             className="btn btn-ai"
@@ -316,8 +318,8 @@ Make each hook specific, punchy, and data-driven or story-driven. No generic adv
             )}
             {ideasLoading ? 'Generating…' : 'Generate 5 ideas'}
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="content content-content">
         {toast && (

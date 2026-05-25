@@ -3,6 +3,7 @@ import AiResponseBox from '../AiResponseBox';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
 import LeadSkeletonList from '../ui/LeadSkeletonList';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import CustomSelect from '../ui/CustomSelect';
 import Icon from '../ui/Icon';
@@ -18,6 +19,9 @@ import {
   LEAD_STAGES,
   leadToForm,
 } from '../../utils/leadForm';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+
+const LEADS_META = TAB_PAGE_META.leads;
 
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest first' },
@@ -361,59 +365,60 @@ Format: Lead name | Score X/10 | Next action (1 sentence). Then give a 1-sentenc
 
   return (
     <div className="leads-page">
-      <header className="leads-page-header">
-        <div className="leads-page-heading">
-          <h1 className="page-title">Lead Pipeline</h1>
-          <p className="page-sub">
-            Manage scraped and manual leads · synced to PostgreSQL
-          </p>
-        </div>
-        <div className="leads-page-actions topbar-actions">
-          <button
-            type="button"
-            className="btn btn-with-icon"
-            onClick={handleRefresh}
-            disabled={listBusy}
-          >
-            {refreshing ? (
-              <span className="btn-spinner" aria-hidden="true" />
-            ) : (
-              <Icon name="refresh" size={16} />
-            )}
-            {refreshing ? 'Refreshing' : 'Refresh'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ai btn-with-icon"
-            onClick={handleScrape}
-            disabled={scraperRunning || leadsLoading}
-          >
-            {scraperRunning ? (
-              <span className="btn-spinner" aria-hidden="true" />
-            ) : (
-              <Icon name="globe" size={16} />
-            )}
-            {scraperRunning ? 'Scraping…' : 'Fetch leads'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ai btn-with-icon"
-            onClick={aiScoreLeads}
-            disabled={leadsLoading || !state.leads.length}
-          >
-            <Icon name="sparkles" size={16} />
-            AI score
-          </button>
-          <button
-            type="button"
-            className="btn btn-accent btn-with-icon"
-            onClick={openCreate}
-          >
-            <Icon name="plus" size={16} />
-            Add lead
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        className="leads-page-header"
+        title={TAB_PAGE_TITLES.leads}
+        subtitle={LEADS_META.subtitle}
+        icon={LEADS_META.icon}
+        eyebrow={LEADS_META.eyebrow}
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn-with-icon"
+              onClick={handleRefresh}
+              disabled={listBusy}
+            >
+              {refreshing ? (
+                <span className="btn-spinner" aria-hidden="true" />
+              ) : (
+                <Icon name="refresh" size={16} />
+              )}
+              {refreshing ? 'Refreshing' : 'Refresh'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ai btn-with-icon"
+              onClick={handleScrape}
+              disabled={scraperRunning || leadsLoading}
+            >
+              {scraperRunning ? (
+                <span className="btn-spinner" aria-hidden="true" />
+              ) : (
+                <Icon name="globe" size={16} />
+              )}
+              {scraperRunning ? 'Scraping…' : 'Fetch leads'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ai btn-with-icon"
+              onClick={aiScoreLeads}
+              disabled={leadsLoading || !state.leads.length}
+            >
+              <Icon name="sparkles" size={16} />
+              AI score
+            </button>
+            <button
+              type="button"
+              className="btn btn-accent btn-with-icon"
+              onClick={openCreate}
+            >
+              <Icon name="plus" size={16} />
+              Add lead
+            </button>
+          </>
+        }
+      />
 
       <div className="content leads-page-content">
         {scraperRunning && (

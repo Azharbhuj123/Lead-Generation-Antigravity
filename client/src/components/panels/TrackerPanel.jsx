@@ -5,8 +5,12 @@ import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+
+const TRACKER_META = TAB_PAGE_META.tracker;
 import { formatNoteDate, kpiBarColor } from '../../utils/helpers';
 
 const KPI_KEYS = [
@@ -226,15 +230,13 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
 
   return (
     <>
-      <header className="topbar tracker-topbar">
-        <div>
-          <div className="page-title">Performance Tracker</div>
-          <div className="page-sub">
-            <Icon name="bar-chart" size={12} className="page-sub-icon" />
-            KPIs, sprint plan, and weekly coaching
-          </div>
-        </div>
-        <div className="topbar-actions">
+      <PageHeader
+        className="tracker-topbar"
+        title={TAB_PAGE_TITLES.tracker}
+        subtitle={TRACKER_META.subtitle}
+        icon={TRACKER_META.icon}
+        eyebrow={TRACKER_META.eyebrow}
+        actions={
           <button
             type="button"
             className="btn btn-ai"
@@ -248,8 +250,8 @@ Be direct, coach-like, and data-driven. Max 200 words.`;
             )}
             {ai.loading ? 'Analysing…' : 'AI weekly analysis'}
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="content tracker-content">
         {toast && (

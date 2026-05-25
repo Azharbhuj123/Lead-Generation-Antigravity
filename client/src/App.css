@@ -387,36 +387,76 @@ body {
   }
 }
 
-.topbar {
-  padding: 20px 32px 16px;
+.topbar,
+.page-header {
+  padding: 18px 32px;
   border-bottom: 1px solid var(--border);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
+  gap: 20px;
   background: var(--bg);
   position: sticky;
   top: 0;
   z-index: 50;
 }
 
+.page-header-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.page-eyebrow {
+  margin: 0;
+  font-size: 10px;
+  font-family: var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  line-height: 1;
+}
+
 .page-title {
-  font-size: 18px;
+  margin: 0;
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: var(--text);
 }
 
 .page-sub {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: 10px;
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-family: var(--sans);
   color: var(--text2);
-  margin-top: 2px;
-  font-family: var(--mono);
+  line-height: 1.45;
+  max-width: min(42ch, 100%);
+}
+
+.page-sub-text {
+  min-width: 0;
+}
+
+.page-sub-icon-wrap {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  color: var(--text2);
 }
 
 .page-sub-icon {
-  opacity: 0.7;
   flex-shrink: 0;
 }
 
@@ -1134,8 +1174,9 @@ textarea.input {
     padding: 24px 24px;
   }
 
-  .topbar {
-    padding: 18px 24px 14px;
+  .topbar,
+  .page-header {
+    padding: 16px 24px;
   }
 
   .grid-3 {
@@ -1170,11 +1211,12 @@ textarea.input {
     padding-top: 56px;
   }
 
-  .topbar {
+  .topbar,
+  .page-header {
     flex-wrap: wrap;
     gap: 12px;
-    padding-top: 12px;
-    padding-left: 64px;
+    padding: 14px 20px 14px 64px;
+    align-items: flex-start;
   }
 
   .topbar-actions {
@@ -1249,7 +1291,12 @@ textarea.input {
   }
 
   .page-title {
-    font-size: 16px;
+    font-size: 18px;
+  }
+
+  .page-header,
+  .topbar {
+    align-items: flex-start;
   }
 
   .card {
@@ -3319,21 +3366,11 @@ textarea.input {
 
 /* Lead Pipeline page */
 .leads-page-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px 32px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg);
-  position: sticky;
-  top: 0;
   z-index: 10;
 }
 
-.leads-page-heading .page-sub {
-  max-width: 420px;
+.leads-page-header .page-sub {
+  max-width: 480px;
 }
 
 .leads-page-content {

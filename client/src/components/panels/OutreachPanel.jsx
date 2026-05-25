@@ -7,6 +7,7 @@ import CustomSelect from '../ui/CustomSelect';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
+import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { TEMPLATES } from '../../data/constants';
 import { useApp } from '../../context/AppContext';
@@ -14,6 +15,9 @@ import {
   formatTimestamp,
   getStatusBadgeClass,
 } from '../../utils/helpers';
+import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+
+const OUTREACH_META = TAB_PAGE_META.outreach;
 
 const OUTREACH_DAILY_TARGET = 10;
 
@@ -221,15 +225,13 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
 
   return (
     <>
-      <header className="topbar outreach-topbar">
-        <div>
-          <div className="page-title">Outreach Engine</div>
-          <div className="page-sub">
-            <Icon name="send" size={12} className="page-sub-icon" />
-            AI-crafted messages and activity tracking
-          </div>
-        </div>
-        <div className="topbar-actions">
+      <PageHeader
+        className="outreach-topbar"
+        title={TAB_PAGE_TITLES.outreach}
+        subtitle={OUTREACH_META.subtitle}
+        icon={OUTREACH_META.icon}
+        eyebrow={OUTREACH_META.eyebrow}
+        actions={
           <button
             type="button"
             className="btn btn-ai"
@@ -243,8 +245,8 @@ ${channel === 'Cold email' ? 'Include a compelling subject line.' : ''}`;
             )}
             {ai.loading ? 'Writing…' : 'Generate message'}
           </button>
-        </div>
-      </header>
+        }
+      />
 
       <div className="content outreach-content">
         {toast && (
