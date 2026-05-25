@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from src.config import SCRAPE_INCLUDE_BARK
 from src.scrapers.arbeitnow_api_scraper import ArbeitnowApiScraper
 from src.scrapers.bark_scraper import BarkScraper
 from src.scrapers.jobicy_api_scraper import JobicyApiScraper
@@ -10,14 +11,16 @@ from src.scrapers.remotive_api_scraper import RemotiveApiScraper
 
 
 def get_scrapers():
-    """Return scrapers in run order (API first, browser last)."""
-    return [
+    """Return scrapers in run order (API first, optional browser last)."""
+    scrapers = [
         RemoteOKApiScraper(),
         RemotiveApiScraper(),
         ArbeitnowApiScraper(),
         JobicyApiScraper(),
-        BarkScraper(),
     ]
+    if SCRAPE_INCLUDE_BARK:
+        scrapers.append(BarkScraper())
+    return scrapers
 
 
 def scrape_platform_names() -> list[str]:

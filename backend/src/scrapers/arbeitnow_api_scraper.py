@@ -11,9 +11,7 @@ _API_URL = "https://www.arbeitnow.com/api/job-board-api"
 
 class ArbeitnowApiScraper(ApiJobScraper):
     platform_name = "Arbeitnow"
-
-    def _fetch_payload(self) -> Any:
-        return self._get_json(_API_URL)
+    api_url = _API_URL
 
     def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
         leads: list[dict[str, Any]] = []
@@ -28,7 +26,7 @@ class ArbeitnowApiScraper(ApiJobScraper):
             company = str(row.get("company_name") or "").strip()
             tags = self._normalize_tags(row.get("tags"))
             tag_text = ", ".join(tags)
-            description = str(row.get("description") or "")[:2000]
+            description = self._snippet(str(row.get("description") or ""), 800)
             location = str(row.get("location") or "Remote")
 
             if not self._matches_keyword(keyword, title, company, tag_text, description):

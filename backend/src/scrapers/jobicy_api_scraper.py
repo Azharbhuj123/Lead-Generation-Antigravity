@@ -11,9 +11,8 @@ _API_URL = "https://jobicy.com/api/v2/remote-jobs"
 
 class JobicyApiScraper(ApiJobScraper):
     platform_name = "Jobicy"
-
-    def _fetch_payload(self) -> Any:
-        return self._get_json(_API_URL, params={"count": 50})
+    api_url = _API_URL
+    api_params = {"count": 50}
 
     def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
         leads: list[dict[str, Any]] = []
@@ -29,7 +28,9 @@ class JobicyApiScraper(ApiJobScraper):
             industry = str(row.get("jobIndustry") or "")
             job_type = str(row.get("jobType") or "")
             excerpt = str(row.get("jobExcerpt") or "")
-            description = str(row.get("jobDescription") or excerpt)[:2000]
+            description = self._snippet(
+                str(row.get("jobDescription") or excerpt), 800
+            )
             geo = str(row.get("jobGeo") or "Remote")
 
             if not self._matches_keyword(

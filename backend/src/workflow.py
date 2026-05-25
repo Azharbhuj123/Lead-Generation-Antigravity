@@ -3,12 +3,13 @@ import os
 import sys
 import traceback
 from datetime import datetime
+from typing import Any
 
 import pandas as pd
 
 from src.config import KEYWORDS, OUTPUT_CSV, OUTPUT_XLSX, SCRAPE_UI_MAX_KEYWORDS
 from src.integrations.notifier import Notifier
-from src.scrapers.api_scraper_base import ApiJobScraper
+from src.scrapers.api_scraper_base import ApiJobScraper, prefetch_api_payloads
 from src.scrapers.registry import get_scrapers, scrape_platforms_label
 from src.utils.async_runner import ensure_windows_proactor_policy
 from src.utils.database import Database
@@ -48,46 +49,57 @@ def _process_scraped_leads(
     known_urls: set[str],
     known_titles: set[str],
 ) -> tuple[list[dict], list[dict], int]:
-    """Save new leads using in-memory duplicate sets (one DB load per run)."""
-    all_new: list[dict] = []
-    pending_saved: list[dict] = []
+    """Save new leads using in-memory duplicate sets + one batch DB commit."""
+    to_insert: list[dict] = []
+    new_leads: list[dict] = []
     for lead in leads:
         url = lead.get("url")
         title = lead.get("title")
         if Database.is_duplicate_in_sets(url, title, known_urls, known_titles):
             continue
-        saved = db.add_lead(_lead_to_db_payload(lead))
-        all_new.append(lead)
-        pending_saved.append(saved)
+        to_insert.append(_lead_to_db_payload(lead))
+        new_leads.append(lead)
         if url:
             known_urls.add(url)
         if title:
             known_titles.add(title)
+
+    pending_saved = db.add_leads_batch(to_insert) if to_insert else []
+    for lead in new_leads:
         Notifier.notify_high_value(lead, runtime)
-    return all_new, pending_saved, len(leads)
+    return new_leads, pending_saved, len(leads)
 
 
 async def _run_api_scrapers_parallel(
     scrapers: list[ApiJobScraper],
     search_terms: list[str],
 ) -> tuple[list[dict], list[str]]:
-    """Run all JSON API platforms concurrently (one HTTP call each)."""
+    """Prefetch all APIs in parallel, then parse each platform concurrently."""
 
-    async def _one(scraper: ApiJobScraper) -> tuple[str, list[dict] | None, str | None]:
+    fetched = await prefetch_api_payloads(scrapers)
+
+    async def _parse(
+        scraper: ApiJobScraper, payload: Any | None, fetch_err: str | None
+    ) -> tuple[str, list[dict] | None, str | None]:
+        if fetch_err:
+            return scraper.platform_name, None, fetch_err
         try:
-            leads = await scraper.scrape_keywords(search_terms)
-            return scraper.platform_name, leads, None
+            batch = await scraper.scrape_keywords(
+                search_terms, cached_payload=payload
+            )
+            return scraper.platform_name, batch, None
         except Exception as e:
             return scraper.platform_name, None, str(e)
 
-    results = await asyncio.gather(*[_one(s) for s in scrapers])
+    results = await asyncio.gather(
+        *[_parse(s, payload, err) for s, payload, err in fetched]
+    )
     leads: list[dict] = []
     errors: list[str] = []
     for platform, batch, err in results:
         if err:
             errors.append(f"{platform}: {err}")
             print(f"Error in scraper {platform}: {err}")
-            traceback.print_exc()
         elif batch:
             leads.extend(batch)
     return leads, errors
@@ -218,16 +230,17 @@ async def run_workflow(
             f"(saved as pending — approve in Leads)."
         )
 
-        df = pd.DataFrame(all_new_leads)
-        today = datetime.now().strftime("%Y_%m_%d")
+        def _write_exports():
+            df = pd.DataFrame(all_new_leads)
+            today = datetime.now().strftime("%Y_%m_%d")
+            os.makedirs("exports", exist_ok=True)
+            csv_path = OUTPUT_CSV.format(date=today)
+            xlsx_path = OUTPUT_XLSX.format(date=today)
+            df.to_csv(csv_path, index=False)
+            df.to_excel(xlsx_path, index=False)
+            print(f"Saved reports to {csv_path} and {xlsx_path}")
 
-        os.makedirs("exports", exist_ok=True)
-        csv_path = OUTPUT_CSV.format(date=today)
-        xlsx_path = OUTPUT_XLSX.format(date=today)
-
-        df.to_csv(csv_path, index=False)
-        df.to_excel(xlsx_path, index=False)
-        print(f"Saved reports to {csv_path} and {xlsx_path}")
+        await asyncio.to_thread(_write_exports)
     else:
         print("No new leads found in this run.")
 

@@ -119,6 +119,13 @@ CORS_ORIGINS = [
 # Set to 0 in .env to search all KEYWORDS from the API button.
 SCRAPE_UI_MAX_KEYWORDS = int(os.getenv("SCRAPE_UI_MAX_KEYWORDS", "5"))
 
+# Bark uses Playwright and can add minutes; API boards finish in seconds without it.
+SCRAPE_INCLUDE_BARK = os.getenv("SCRAPE_INCLUDE_BARK", "false").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
 # Growth OS v3
 APP_VERSION = "3.0.0"
 

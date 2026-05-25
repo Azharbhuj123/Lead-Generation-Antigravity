@@ -13,9 +13,7 @@ class RemoteOKApiScraper(ApiJobScraper):
     """Fetches RemoteOK listings without a browser."""
 
     platform_name = "RemoteOK"
-
-    def _fetch_payload(self) -> Any:
-        return self._get_json(_API_URL)
+    api_url = _API_URL
 
     def _leads_for_keyword(self, payload: Any, keyword: str) -> list[dict[str, Any]]:
         leads: list[dict[str, Any]] = []

@@ -4,6 +4,7 @@ pandas
 openpyxl
 schedule
 requests
+httpx
 python-dotenv
 fastapi
 uvicorn[standard]

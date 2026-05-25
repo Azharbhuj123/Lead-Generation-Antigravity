@@ -246,51 +246,68 @@ class Database(SettingsMixin, WorkspaceMixin):
             return True
         return False
 
-    def add_lead(self, lead_data):
-        with self.conn.cursor() as cursor:
-            cursor.execute(
-                """
-                INSERT INTO leads (
-                    workspace_id, url, title, name, platform, company, description,
-                    role, stage, value, notes, ai_score, category, urgency, skills,
-                    budget_value, country, proposal_sent, follow_up, review_status
-                )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-                RETURNING *
-                """,
-                (
-                    self.workspace_id,
-                    lead_data.get("url"),
-                    lead_data.get("title") or lead_data.get("name") or "Untitled",
-                    lead_data.get("name")
-                    or lead_data.get("company")
-                    or lead_data.get("title"),
-                    lead_data.get("platform"),
-                    lead_data.get("company"),
-                    lead_data.get("description"),
-                    lead_data.get("role", ""),
-                    lead_data.get("stage", "New"),
-                    lead_data.get("value")
-                    or lead_data.get("budget_value")
-                    or 0,
-                    lead_data.get("notes", ""),
-                    lead_data.get("ai_score", 0),
-                    lead_data.get("category"),
-                    lead_data.get("urgency"),
-                    lead_data.get("skills"),
-                    lead_data.get("budget_value")
-                    or lead_data.get("value")
-                    or 0,
-                    lead_data.get("country") or "Remote",
-                    lead_data.get("proposal_sent") or "No",
-                    lead_data.get("follow_up") or "",
-                    lead_data.get("review_status") or REVIEW_APPROVED,
-                ),
+    def _insert_lead_row(self, cursor, lead_data: dict):
+        cursor.execute(
+            """
+            INSERT INTO leads (
+                workspace_id, url, title, name, platform, company, description,
+                role, stage, value, notes, ai_score, category, urgency, skills,
+                budget_value, country, proposal_sent, follow_up, review_status
             )
-            row = cursor.fetchone()
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING *
+            """,
+            (
+                self.workspace_id,
+                lead_data.get("url"),
+                lead_data.get("title") or lead_data.get("name") or "Untitled",
+                lead_data.get("name")
+                or lead_data.get("company")
+                or lead_data.get("title"),
+                lead_data.get("platform"),
+                lead_data.get("company"),
+                lead_data.get("description"),
+                lead_data.get("role", ""),
+                lead_data.get("stage", "New"),
+                lead_data.get("value")
+                or lead_data.get("budget_value")
+                or 0,
+                lead_data.get("notes", ""),
+                lead_data.get("ai_score", 0),
+                lead_data.get("category"),
+                lead_data.get("urgency"),
+                lead_data.get("skills"),
+                lead_data.get("budget_value")
+                or lead_data.get("value")
+                or 0,
+                lead_data.get("country") or "Remote",
+                lead_data.get("proposal_sent") or "No",
+                lead_data.get("follow_up") or "",
+                lead_data.get("review_status") or REVIEW_APPROVED,
+            ),
+        )
+        return cursor.fetchone()
+
+    def add_lead(self, lead_data, *, sync_kpi: bool = True):
+        with self.conn.cursor() as cursor:
+            row = self._insert_lead_row(cursor, lead_data)
+        self.conn.commit()
+        if sync_kpi:
+            self.sync_kpi_leads_count()
+        return _row_to_api(row)
+
+    def add_leads_batch(self, leads_data: list[dict]) -> list[dict]:
+        """Insert many leads in one transaction (much faster than repeated commits)."""
+        if not leads_data:
+            return []
+        saved: list[dict] = []
+        with self.conn.cursor() as cursor:
+            for lead_data in leads_data:
+                row = self._insert_lead_row(cursor, lead_data)
+                saved.append(_row_to_api(row))
         self.conn.commit()
         self.sync_kpi_leads_count()
-        return _row_to_api(row)
+        return saved
 
     def get_all_leads(self, review_status: str | None = None):
         self.purge_expired_deleted()
