@@ -9,6 +9,7 @@ import ContentPanel from './components/panels/ContentPanel';
 import OffersPanel from './components/panels/OffersPanel';
 import TrackerPanel from './components/panels/TrackerPanel';
 import SettingsPanel from './components/panels/SettingsPanel';
+import AiResponseModal from './components/AiResponseModal';
 import { AppProvider, useApp } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { setDocumentTitle } from './utils/pageTitle';
@@ -24,7 +25,15 @@ const PANELS = {
 };
 
 function AppShell() {
-  const { activeTab, setActiveTab, state, aiReady, aiProvider } = useApp();
+  const {
+    activeTab,
+    setActiveTab,
+    state,
+    aiReady,
+    aiProvider,
+    aiModal,
+    closeAiModal,
+  } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -103,6 +112,15 @@ function AppShell() {
           </div>
         ))}
       </main>
+
+      <AiResponseModal
+        open={aiModal.open}
+        label={aiModal.label}
+        content={aiModal.content}
+        loading={aiModal.loading}
+        error={aiModal.error}
+        onClose={closeAiModal}
+      />
     </div>
   );
 }

@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import Badge from '../Badge';
-import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
@@ -95,12 +94,7 @@ export default function OffersPanel() {
 
   const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [ai, setAi] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [aiLoading, setAiLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -147,31 +141,14 @@ export default function OffersPanel() {
       setFormError('Add at least one offer before running AI positioning.');
       return;
     }
-    setAi({ loading: true, content: '', active: true, error: false });
+    setAiLoading(true);
     try {
-      const result = await runAi('offer_positioning');
-      setAi({ loading: false, content: result.content, active: true, error: false });
-      showToast('success', 'Analysis ready', 'Review positioning advice below.');
+      await runAi('offer_positioning');
+      showToast('success', 'Analysis ready', 'Review positioning advice in the modal.');
     } catch (e) {
-      setAi({
-        loading: false,
-        content:
-          e.message ||
-          'AI is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
       showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
-    }
-  };
-
-  const copyAdvice = async () => {
-    if (!ai.content) return;
-    try {
-      await navigator.clipboard.writeText(ai.content);
-      showToast('success', 'Copied', 'Positioning advice copied to clipboard.');
-    } catch {
-      showToast('error', 'Copy failed', 'Could not access clipboard.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -197,14 +174,14 @@ export default function OffersPanel() {
               type="button"
               className="btn btn-ai"
               onClick={aiRefineOffer}
-              disabled={ai.loading || !state.offers.length}
+              disabled={aiLoading || !state.offers.length}
             >
-              {ai.loading ? (
+              {aiLoading ? (
                 <Spinner size="sm" />
               ) : (
                 <Icon name="sparkles" size={16} />
               )}
-              {ai.loading ? 'Analysing…' : 'AI refine positioning'}
+              {aiLoading ? 'Analysing…' : 'AI refine positioning'}
             </button>
           </>
         }
@@ -389,45 +366,22 @@ export default function OffersPanel() {
               title="AI positioning coach"
               hint="Strengths, weak spots, and pricing perspective"
             />
-            {!ai.active && !ai.loading && (
-              <div className="offers-ai-placeholder">
-                <Icon name="sparkles" size={20} />
-                <p>
-                  Add your offers, then run AI refine for direct feedback on
-                  which package to lead with and how to sharpen promises.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-ai btn-sm"
-                  onClick={aiRefineOffer}
-                  disabled={!state.offers.length || ai.loading}
-                >
-                  <Icon name="sparkles" size={14} />
-                  Run analysis
-                </button>
-              </div>
-            )}
-            {(ai.active || ai.loading) && (
-              <div className="offers-ai-output">
-                <AiResponseBox
-                  label="AI positioning advice"
-                  content={ai.content}
-                  loading={ai.loading}
-                  active={ai.active || ai.loading}
-                  error={ai.error}
-                />
-                {ai.content && !ai.loading && (
-                  <button
-                    type="button"
-                    className="btn btn-sm offers-copy-btn"
-                    onClick={copyAdvice}
-                  >
-                    <Icon name="copy" size={14} />
-                    Copy advice
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="offers-ai-placeholder">
+              <Icon name="sparkles" size={20} />
+              <p>
+                Add your offers, then run AI refine for direct feedback on
+                which package to lead with. Results open in a modal.
+              </p>
+              <button
+                type="button"
+                className="btn btn-ai btn-sm"
+                onClick={aiRefineOffer}
+                disabled={!state.offers.length || aiLoading}
+              >
+                <Icon name="sparkles" size={14} />
+                Run analysis
+              </button>
+            </div>
           </section>
         </div>
           </>

@@ -3,7 +3,10 @@ import time
 
 import schedule
 
+from src.utils.async_runner import ensure_windows_proactor_policy
 from src.workflow import run_workflow
+
+ensure_windows_proactor_policy()
 
 
 def job():

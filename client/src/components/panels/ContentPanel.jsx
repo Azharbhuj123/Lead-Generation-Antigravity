@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import Badge from '../Badge';
-import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
@@ -137,12 +136,7 @@ export default function ContentPanel() {
   const [customIdea, setCustomIdea] = useState('');
   const [customFormat, setCustomFormat] = useState('LinkedIn post');
   const [ideaFilter, setIdeaFilter] = useState('All');
-  const [contentAi, setContentAi] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [contentAiLoading, setContentAiLoading] = useState(false);
   const [ideasLoading, setIdeasLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
@@ -200,30 +194,18 @@ export default function ContentPanel() {
   };
 
   const generateContent = async (t, f, ton) => {
-    setContentAi({ loading: true, content: '', active: true, error: false });
+    setContentAiLoading(true);
     try {
-      const result = await runAi('content_generate', {
+      await runAi('content_generate', {
         topic: t,
         format: f,
         tone: ton,
       });
-      setContentAi({
-        loading: false,
-        content: result.content,
-        active: true,
-        error: false,
-      });
-      showToast('success', 'Content ready', 'Copy it or tweak before publishing.');
+      showToast('success', 'Content ready', 'Copy from the modal or tweak before publishing.');
     } catch (e) {
-      setContentAi({
-        loading: false,
-        content:
-          e.message ||
-          'AI is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
       showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
+    } finally {
+      setContentAiLoading(false);
     }
   };
 
@@ -273,16 +255,6 @@ export default function ContentPanel() {
     );
   };
 
-  const copyContent = async () => {
-    if (!contentAi.content) return;
-    try {
-      await navigator.clipboard.writeText(contentAi.content);
-      showToast('success', 'Copied', 'Content copied to clipboard.');
-    } catch {
-      showToast('error', 'Copy failed', 'Could not access clipboard.');
-    }
-  };
-
   const handleAddCustom = async () => {
     if (!customIdea.trim()) {
       setFormError('Write your idea or hook before adding.');
@@ -297,7 +269,7 @@ export default function ContentPanel() {
     showToast('success', 'Idea saved', 'Added to your personal idea bank.');
   };
 
-  const canGenerate = topic.trim() && !contentAi.loading;
+  const canGenerate = topic.trim() && !contentAiLoading;
 
   return (
     <>
@@ -435,46 +407,23 @@ export default function ContentPanel() {
                 onClick={aiGenerateContent}
                 disabled={!canGenerate}
               >
-                {contentAi.loading ? (
+                {contentAiLoading ? (
                   <Spinner size="sm" />
                 ) : (
                   <Icon name="sparkles" size={16} />
                 )}
-                {contentAi.loading ? 'Writing…' : 'Generate content'}
+                {contentAiLoading ? 'Writing…' : 'Generate content'}
               </button>
             </div>
           </div>
 
-          {!contentAi.active && !contentAi.loading && (
-            <div className="content-ai-placeholder">
-              <Icon name="file-text" size={20} />
-              <p>
-                Describe your angle and choose a format. The AI will return a
-                complete, publish-ready draft.
-              </p>
-            </div>
-          )}
-          {(contentAi.active || contentAi.loading) && (
-            <div className="content-ai-output">
-              <AiResponseBox
-                label="AI-generated content"
-                content={contentAi.content}
-                loading={contentAi.loading}
-                active={contentAi.active || contentAi.loading}
-                error={contentAi.error}
-              />
-              {contentAi.content && !contentAi.loading && (
-                <button
-                  type="button"
-                  className="btn btn-sm content-copy-btn"
-                  onClick={copyContent}
-                >
-                  <Icon name="copy" size={14} />
-                  Copy to clipboard
-                </button>
-              )}
-            </div>
-          )}
+          <div className="content-ai-placeholder">
+            <Icon name="file-text" size={20} />
+            <p>
+              Describe your angle and choose a format. The AI draft opens in a
+              modal when ready.
+            </p>
+          </div>
         </section>
 
         <div className="content-grid-2">

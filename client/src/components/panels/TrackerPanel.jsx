@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import AiResponseBox from '../AiResponseBox';
 import SprintWeekList from '../SprintWeekList';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
@@ -115,12 +114,7 @@ export default function TrackerPanel() {
   const [kpiTarget, setKpiTarget] = useState('');
   const [kpiActual, setKpiActual] = useState('');
   const [noteInput, setNoteInput] = useState('');
-  const [ai, setAi] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [aiLoading, setAiLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
 
@@ -193,33 +187,16 @@ export default function TrackerPanel() {
     const note =
       noteInput.trim() || state.weeklyNotes.slice(-1)[0]?.text || '';
 
-    setAi({ loading: true, content: '', active: true, error: false });
+    setAiLoading(true);
     try {
-      const result = await runAi('weekly_analysis', {
+      await runAi('weekly_analysis', {
         reflection: note || undefined,
       });
-      setAi({ loading: false, content: result.content, active: true, error: false });
-      showToast('success', 'Analysis ready', 'Review your coaching note below.');
+      showToast('success', 'Analysis ready', 'Review your coaching note in the modal.');
     } catch (e) {
-      setAi({
-        loading: false,
-        content:
-          e.message ||
-          'AI is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
       showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
-    }
-  };
-
-  const copyAnalysis = async () => {
-    if (!ai.content) return;
-    try {
-      await navigator.clipboard.writeText(ai.content);
-      showToast('success', 'Copied', 'Weekly analysis copied to clipboard.');
-    } catch {
-      showToast('error', 'Copy failed', 'Could not access clipboard.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -236,14 +213,14 @@ export default function TrackerPanel() {
             type="button"
             className="btn btn-ai"
             onClick={aiWeeklyAnalysis}
-            disabled={ai.loading}
+            disabled={aiLoading}
           >
-            {ai.loading ? (
+            {aiLoading ? (
               <Spinner size="sm" />
             ) : (
               <Icon name="sparkles" size={16} />
             )}
-            {ai.loading ? 'Analysing…' : 'AI weekly analysis'}
+            {aiLoading ? 'Analysing…' : 'AI weekly analysis'}
           </button>
         }
       />
@@ -448,9 +425,9 @@ export default function TrackerPanel() {
                 type="button"
                 className="btn btn-ai"
                 onClick={aiWeeklyAnalysis}
-                disabled={ai.loading}
+                disabled={aiLoading}
               >
-                {ai.loading ? (
+                {aiLoading ? (
                   <Spinner size="sm" />
                 ) : (
                   <Icon name="sparkles" size={16} />
@@ -459,36 +436,13 @@ export default function TrackerPanel() {
               </button>
             </div>
 
-            {!ai.active && !ai.loading && (
-              <div className="tracker-ai-placeholder">
-                <Icon name="sparkles" size={18} />
-                <p>
-                  Run AI analysis for a coach-style summary: what's working,
-                  your bottleneck, and next week's priority.
-                </p>
-              </div>
-            )}
-            {(ai.active || ai.loading) && (
-              <div className="tracker-ai-output">
-                <AiResponseBox
-                  label="AI weekly analysis"
-                  content={ai.content}
-                  loading={ai.loading}
-                  active={ai.active || ai.loading}
-                  error={ai.error}
-                />
-                {ai.content && !ai.loading && (
-                  <button
-                    type="button"
-                    className="btn btn-sm tracker-copy-btn"
-                    onClick={copyAnalysis}
-                  >
-                    <Icon name="copy" size={14} />
-                    Copy analysis
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="tracker-ai-placeholder">
+              <Icon name="sparkles" size={18} />
+              <p>
+                Run AI analysis for a coach-style summary. Results open in a
+                modal with copy support.
+              </p>
+            </div>
           </section>
         </div>
           </>

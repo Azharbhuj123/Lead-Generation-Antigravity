@@ -4,7 +4,14 @@ import {
   isAiErrorContent,
 } from '../utils/aiErrors';
 
-export default function AiResponseBox({ label, content, loading, active, error }) {
+export default function AiResponseBox({
+  label,
+  content,
+  loading,
+  active,
+  error,
+  hideLabel = false,
+}) {
   const displayContent = formatAiErrorMessage(content);
   const showError =
     Boolean(error) || (!loading && isAiErrorContent(displayContent, error));
@@ -13,7 +20,7 @@ export default function AiResponseBox({ label, content, loading, active, error }
     <div
       className={`ai-box ${active ? 'active' : ''} ${showError ? 'ai-box--error' : ''}`}
     >
-      <div className="ai-label">{label}</div>
+      {!hideLabel && <div className="ai-label">{label}</div>}
       <div className="ai-content">
         {loading ? (
           <TypingIndicator />

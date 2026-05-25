@@ -7,7 +7,28 @@ import {
   useState,
 } from 'react';
 import { INITIAL_STATE, PIPELINE_STAGES, STAGE_ORDER } from '../data/constants';
-import { formatAiErrorMessage } from '../utils/aiErrors';
+import {
+  formatAiErrorMessage,
+  isAiErrorContent,
+} from '../utils/aiErrors';
+
+const AI_ACTION_LABELS = {
+  daily_brief: 'AI daily brief',
+  lead_scoring: 'AI lead scoring',
+  outreach_message: 'AI-generated message',
+  content_generate: 'AI-generated content',
+  content_ideas: 'Content ideas',
+  offer_positioning: 'Offer positioning',
+  weekly_analysis: 'Weekly analysis',
+};
+
+const INITIAL_AI_MODAL = {
+  open: false,
+  label: '',
+  content: '',
+  loading: false,
+  error: false,
+};
 import {
   checkHealth,
   createContentIdea,
@@ -67,6 +88,7 @@ export function AppProvider({ children }) {
   const [aiProvider, setAiProvider] = useState('anthropic');
   const [aiModel, setAiModel] = useState('');
   const [aiReady, setAiReady] = useState(false);
+  const [aiModal, setAiModal] = useState(INITIAL_AI_MODAL);
 
   const refreshSettings = useCallback(async ({ initial = false } = {}) => {
     setSettingsError(null);
@@ -318,18 +340,81 @@ export function AppProvider({ children }) {
     }
   };
 
-  const runAi = async (action, payload = {}) => {
-    const result = await runAiAction(action, payload, {
-      provider: aiProvider,
-      model: aiModel || undefined,
-    });
-    if (result.persisted) {
-      await refreshWorkspace();
+  const closeAiModal = useCallback(() => {
+    setAiModal(INITIAL_AI_MODAL);
+  }, []);
+
+  const runAi = async (action, payload = {}, options = {}) => {
+    const label =
+      options.label ?? AI_ACTION_LABELS[action] ?? 'AI response';
+    const useModal = options.modal !== false;
+
+    if (useModal) {
+      setAiModal({
+        open: true,
+        label,
+        content: '',
+        loading: true,
+        error: false,
+      });
     }
-    if (typeof result?.content === 'string') {
-      result.content = formatAiErrorMessage(result.content);
+
+    try {
+      const result = await runAiAction(action, payload, {
+        provider: aiProvider,
+        model: aiModel || undefined,
+      });
+      if (result.persisted) {
+        await refreshWorkspace();
+      }
+
+      let displayContent = result.content;
+      if (action === 'content_ideas' && Array.isArray(result.content)) {
+        displayContent = result.content.length
+          ? result.content
+              .map(
+                (idea, index) =>
+                  `${index + 1}. ${idea.text}\n   Format: ${idea.format}`
+              )
+              .join('\n\n')
+          : 'No new ideas were generated.';
+      } else if (typeof displayContent === 'string') {
+        displayContent = formatAiErrorMessage(displayContent);
+        result.content = displayContent;
+      }
+
+      if (useModal) {
+        const modalContent =
+          typeof displayContent === 'string'
+            ? displayContent
+            : displayContent != null
+              ? String(displayContent)
+              : '';
+        setAiModal({
+          open: true,
+          label,
+          content: modalContent,
+          loading: false,
+          error: isAiErrorContent(modalContent, false),
+        });
+      }
+
+      return result;
+    } catch (e) {
+      const content = formatAiErrorMessage(
+        e.message || 'AI request failed. Check Settings → AI Agent.'
+      );
+      if (useModal) {
+        setAiModal({
+          open: true,
+          label,
+          content,
+          loading: false,
+          error: true,
+        });
+      }
+      throw new Error(content);
     }
-    return result;
   };
 
   const pipelineStages = useMemo(
@@ -409,6 +494,8 @@ export function AppProvider({ children }) {
     updateKpi,
     saveWeeklyNote,
     runAi,
+    aiModal,
+    closeAiModal,
     settings,
     settingsLoading,
     settingsRefreshing,

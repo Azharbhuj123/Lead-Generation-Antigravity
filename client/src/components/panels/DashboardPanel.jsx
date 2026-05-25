@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import AiResponseBox from '../AiResponseBox';
 import SprintWeekList from '../SprintWeekList';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
@@ -90,12 +89,7 @@ export default function DashboardPanel() {
         ? 'OpenAI'
         : 'Anthropic');
 
-  const [brief, setBrief] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [briefLoading, setBriefLoading] = useState(false);
 
   const hero = dashboard?.hero;
   const metrics = dashboard?.metrics ?? [];
@@ -106,19 +100,13 @@ export default function DashboardPanel() {
   );
 
   const aiDailyBrief = async () => {
-    setBrief({ loading: true, content: '', active: true, error: false });
+    setBriefLoading(true);
     try {
-      const result = await runAi('daily_brief');
-      setBrief({ loading: false, content: result.content, active: true, error: false });
-    } catch (e) {
-      setBrief({
-        loading: false,
-        content:
-          e.message ||
-          'AI is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
+      await runAi('daily_brief');
+    } catch {
+      /* error shown in AI response modal */
+    } finally {
+      setBriefLoading(false);
     }
   };
 
@@ -144,14 +132,14 @@ export default function DashboardPanel() {
               type="button"
               className="btn btn-ai"
               onClick={aiDailyBrief}
-              disabled={brief.loading}
+              disabled={briefLoading}
             >
-              {brief.loading ? (
+              {briefLoading ? (
                 <Spinner size="sm" />
               ) : (
                 <Icon name="sparkles" size={16} />
               )}
-              {brief.loading ? 'Generating…' : 'AI daily brief'}
+              {briefLoading ? 'Generating…' : 'AI daily brief'}
             </button>
           </>
         }
@@ -235,40 +223,31 @@ export default function DashboardPanel() {
                   )}
                 </span>
               </div>
-              {!brief.active && !brief.loading && (
-                <div className="dash-brief-placeholder">
-                  <Icon name="sparkles" size={20} />
-                  <div>
-                    <strong>AI daily brief</strong>
-                    <p>
-                      Uses <strong>{activeProviderLabel}</strong>
-                      {aiModel ? (
-                        <>
-                          {' '}
-                          (<code>{aiModel}</code>)
-                        </>
-                      ) : null}
-                      . Live data from your pipeline and outreach log.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-ai btn-sm"
-                    onClick={aiDailyBrief}
-                  >
-                    Generate
-                  </button>
+              <div className="dash-brief-placeholder">
+                <Icon name="sparkles" size={20} />
+                <div>
+                  <strong>AI daily brief</strong>
+                  <p>
+                    Uses <strong>{activeProviderLabel}</strong>
+                    {aiModel ? (
+                      <>
+                        {' '}
+                        (<code>{aiModel}</code>)
+                      </>
+                    ) : null}
+                    . Opens in a modal when ready — live data from your pipeline
+                    and outreach log.
+                  </p>
                 </div>
-              )}
-              {(brief.active || brief.loading) && (
-                <AiResponseBox
-                  label="AI daily brief"
-                  content={brief.content}
-                  loading={brief.loading}
-                  active={brief.active || brief.loading}
-                  error={brief.error}
-                />
-              )}
+                <button
+                  type="button"
+                  className="btn btn-ai btn-sm"
+                  onClick={aiDailyBrief}
+                  disabled={briefLoading}
+                >
+                  {briefLoading ? 'Generating…' : 'Generate'}
+                </button>
+              </div>
             </section>
 
             <div className="dash-grid-2">

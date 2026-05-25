@@ -6,9 +6,12 @@ from playwright_stealth import Stealth
 _stealth = Stealth()
 
 class BaseScraper:
+    needs_browser = True
+
     def __init__(self, platform_name):
         self.platform_name = platform_name
         self.browser = None
+        self.playwright = None
         self.context = None
         self.page = None
 

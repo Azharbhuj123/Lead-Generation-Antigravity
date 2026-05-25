@@ -4742,6 +4742,32 @@ textarea.input {
   max-width: 560px;
 }
 
+.ai-response-modal {
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(90vh, 720px);
+}
+
+.ai-response-modal-body {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+}
+
+.ai-response-modal-body .ai-box {
+  margin: 0;
+  max-height: none;
+  min-height: 160px;
+}
+
+.ai-response-modal-body .ai-content {
+  max-height: min(52vh, 420px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;

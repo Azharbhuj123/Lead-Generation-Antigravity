@@ -60,7 +60,7 @@ async def run_workflow(
     runtime = db.get_runtime_settings()
 
     scrapers = [
-        RemoteOKScraper(),
+        RemoteOKApiScraper(),
         BarkScraper(),
     ]
 
@@ -70,8 +70,10 @@ async def run_workflow(
     listings_seen = 0
 
     for scraper in scrapers:
+        uses_browser = getattr(scraper, "needs_browser", True)
         try:
-            await scraper.init_browser(headless=True)
+            if uses_browser:
+                await scraper.init_browser(headless=True)
             for keyword in search_terms:
                 leads = await scraper.scrape(keyword)
                 listings_seen += len(leads)
@@ -103,13 +105,29 @@ async def run_workflow(
                         all_new_leads.append(lead)
                         pending_saved.append(saved)
                         Notifier.notify_high_value(lead, runtime)
-            await scraper.close()
+            if uses_browser:
+                await scraper.close()
+        except NotImplementedError:
+            hint = (
+                f"{scraper.platform_name}: Playwright cannot start in this process "
+                "(Windows asyncio). Run: python -m playwright install chromium"
+            )
+            if sys.platform == "win32":
+                hint += " — then restart the API server."
+            errors.append(hint)
+            print(f"Error in scraper {scraper.platform_name}: {hint}")
+            traceback.print_exc()
+            if uses_browser and scraper.browser:
+                try:
+                    await scraper.close()
+                except Exception:
+                    pass
         except Exception as e:
             msg = f"{scraper.platform_name}: {e}"
             errors.append(msg)
             print(f"Error in scraper {scraper.platform_name}: {e}")
             traceback.print_exc()
-            if scraper.browser:
+            if uses_browser and scraper.browser:
                 try:
                     await scraper.close()
                 except Exception:

@@ -1,4 +1,5 @@
 import asyncio
+import sys
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -11,7 +12,11 @@ from src.api.v2 import router as v2_router
 from src.api.v3 import router as v3_router
 from src.config import APP_VERSION, CORS_ORIGINS, KEYWORDS, SCRAPE_UI_MAX_KEYWORDS
 from src.utils.database import Database
+from src.utils.async_runner import ensure_windows_proactor_policy, run_playwright_workflow
 from src.workflow import check_scraper_dependencies, run_workflow
+
+if sys.platform == "win32":
+    ensure_windows_proactor_policy()
 
 _scrape_state: dict[str, Any] = {
     "running": False,
@@ -178,9 +183,11 @@ async def _run_scrape_job(
     _scrape_state["finished_at"] = None
 
     try:
-        result = await run_workflow(
-            max_keywords=max_keywords,
-            keywords=keywords,
+        result = await run_playwright_workflow(
+            run_workflow(
+                max_keywords=max_keywords,
+                keywords=keywords,
+            )
         )
         _scrape_state["last_result"] = result
         print(

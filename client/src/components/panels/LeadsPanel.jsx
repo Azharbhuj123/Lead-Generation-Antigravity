@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import AiResponseBox from '../AiResponseBox';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
 import { LeadsPageSkeleton } from '../ui/PageSkeleton';
@@ -78,12 +77,7 @@ export default function LeadsPanel() {
 
   const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [ai, setAi] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [aiScoring, setAiScoring] = useState(false);
   const [toast, setToast] = useState(null);
   const [scrapeFinishedHandled, setScrapeFinishedHandled] = useState(false);
 
@@ -368,19 +362,13 @@ export default function LeadsPanel() {
       showToast('warning', 'Add at least one active lead before running AI scoring.');
       return;
     }
-    setAi({ loading: true, content: '', active: true, error: false });
+    setAiScoring(true);
     try {
-      const result = await runAi('lead_scoring');
-      setAi({ loading: false, content: result.content, active: true, error: false });
-    } catch (e) {
-      setAi({
-        loading: false,
-        content:
-          e.message ||
-          'AI scoring is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
+      await runAi('lead_scoring');
+    } catch {
+      /* error shown in AI response modal */
+    } finally {
+      setAiScoring(false);
     }
   };
 
@@ -545,10 +533,14 @@ export default function LeadsPanel() {
               type="button"
               className="btn btn-ai btn-with-icon"
               onClick={aiScoreLeads}
-              disabled={leadsLoading || !approved.length}
+              disabled={leadsLoading || !approved.length || aiScoring}
             >
-              <Icon name="sparkles" size={16} />
-              AI score
+              {aiScoring ? (
+                <span className="btn-spinner" aria-hidden="true" />
+              ) : (
+                <Icon name="sparkles" size={16} />
+              )}
+              {aiScoring ? 'Scoring…' : 'AI score'}
             </button>
             <button
               type="button"
@@ -715,13 +707,6 @@ export default function LeadsPanel() {
           </>
         )}
 
-        <AiResponseBox
-          label="🧠 AI LEAD SCORING"
-          content={ai.content}
-          loading={ai.loading}
-          active={ai.active}
-          error={ai.error}
-        />
       </div>
 
       <LeadFormModal

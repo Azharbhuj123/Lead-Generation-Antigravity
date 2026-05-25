@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import Badge from '../Badge';
-import AiResponseBox from '../AiResponseBox';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
@@ -96,12 +95,7 @@ export default function OutreachPanel() {
   });
   const [logFilter, setLogFilter] = useState('All');
   const [expandedTmpl, setExpandedTmpl] = useState({});
-  const [ai, setAi] = useState({
-    loading: false,
-    content: '',
-    active: false,
-    error: false,
-  });
+  const [aiLoading, setAiLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
@@ -160,32 +154,15 @@ export default function OutreachPanel() {
       setFormError('Add a prospect name and pain point before generating.');
       return;
     }
-    setAi({ loading: true, content: '', active: true, error: false });
+    setAiLoading(true);
     const { name, pain, channel } = writer;
     try {
-      const result = await runAi('outreach_message', { name, pain, channel });
-      setAi({ loading: false, content: result.content, active: true, error: false });
-      showToast('success', 'Message ready', 'Copy it or log your send below.');
+      await runAi('outreach_message', { name, pain, channel });
+      showToast('success', 'Message ready', 'Copy from the modal or log your send below.');
     } catch (e) {
-      setAi({
-        loading: false,
-        content:
-          e.message ||
-          'AI is unavailable. Check your provider and API key in Settings.',
-        active: true,
-        error: true,
-      });
       showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
-    }
-  };
-
-  const copyMessage = async () => {
-    if (!ai.content) return;
-    try {
-      await navigator.clipboard.writeText(ai.content);
-      showToast('success', 'Copied', 'Message copied to clipboard.');
-    } catch {
-      showToast('error', 'Copy failed', 'Could not access clipboard.');
+    } finally {
+      setAiLoading(false);
     }
   };
 
@@ -223,7 +200,7 @@ export default function OutreachPanel() {
     }
   };
 
-  const canGenerate = writer.name.trim() && writer.pain.trim() && !ai.loading;
+  const canGenerate = writer.name.trim() && writer.pain.trim() && !aiLoading;
 
   return (
     <>
@@ -240,12 +217,12 @@ export default function OutreachPanel() {
             onClick={aiWriteOutreach}
             disabled={!canGenerate}
           >
-            {ai.loading ? (
+            {aiLoading ? (
               <Spinner size="sm" />
             ) : (
               <Icon name="sparkles" size={16} />
             )}
-            {ai.loading ? 'Writing…' : 'Generate message'}
+            {aiLoading ? 'Writing…' : 'Generate message'}
           </button>
         }
       />
@@ -369,46 +346,23 @@ export default function OutreachPanel() {
                   onClick={aiWriteOutreach}
                   disabled={!canGenerate}
                 >
-                  {ai.loading ? (
+                  {aiLoading ? (
                     <Spinner size="sm" />
                   ) : (
                     <Icon name="sparkles" size={16} />
                   )}
-                  {ai.loading ? 'Generating…' : 'Generate message'}
+                  {aiLoading ? 'Generating…' : 'Generate message'}
                 </button>
               </div>
             </div>
 
-            {!ai.active && !ai.loading && (
-              <div className="outreach-ai-placeholder">
-                <Icon name="sparkles" size={20} />
-                <p>
-                  Fill in prospect details, then generate a tailored message with
-                  a clear CTA.
-                </p>
-              </div>
-            )}
-            {(ai.active || ai.loading) && (
-              <div className="outreach-ai-output">
-                <AiResponseBox
-                  label="AI-generated message"
-                  content={ai.content}
-                  loading={ai.loading}
-                  active={ai.active || ai.loading}
-                  error={ai.error}
-                />
-                {ai.content && !ai.loading && (
-                  <button
-                    type="button"
-                    className="btn btn-sm outreach-copy-btn"
-                    onClick={copyMessage}
-                  >
-                    <Icon name="copy" size={14} />
-                    Copy to clipboard
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="outreach-ai-placeholder">
+              <Icon name="sparkles" size={20} />
+              <p>
+                Fill in prospect details, then generate a tailored message. The
+                result opens in a modal with copy support.
+              </p>
+            </div>
           </section>
 
           <section className="card outreach-card">
