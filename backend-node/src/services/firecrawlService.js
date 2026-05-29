@@ -3,6 +3,8 @@ import {
   getEnabledFirecrawlPlatformIds,
 } from '../data/firecrawlPlatforms.js';
 
+import { externalFetch } from '../utils/externalFetch.js';
+
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
 
 function normalizeSearchItems(data) {
@@ -44,7 +46,7 @@ function mapItemToLead(item, keyword, platformName) {
 }
 
 async function firecrawlSearch(query, apiKey, limit = 10, country = 'us') {
-  const res = await fetch(`${FIRECRAWL_API}/search`, {
+  const res = await externalFetch(`${FIRECRAWL_API}/search`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

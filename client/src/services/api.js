@@ -80,7 +80,11 @@ export async function fetchAgents() {
 
 export async function fetchGoogleModels() {
   const data = await apiV3.get('/google/models');
-  return data.models ?? [];
+  return {
+    models: data.models ?? [],
+    warning: data.warning ?? null,
+    source: data.source ?? null,
+  };
 }
 
 export async function fetchSettings() {

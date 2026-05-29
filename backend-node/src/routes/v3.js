@@ -3,6 +3,7 @@ import { APP_VERSION } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
 import { buildDashboard } from '../services/dashboard.js';
 import { AI_AGENTS, aiConfigured } from '../data/settingsCatalog.js';
+import { resolveGoogleModels } from '../services/googleModelsService.js';
 import { handleAiRun } from './aiRunHandler.js';
 
 const router = Router();
@@ -34,29 +35,23 @@ router.get('/agents', (_req, res) => {
 
 router.get('/google/models', requireUser, requireWorkspace, async (req, res) => {
   const settings = await req.db.getRuntimeSettings();
-  const apiKey = (settings.google_api_key || '').trim();
+  const apiKey = (
+    settings.google_api_key ||
+    process.env.GOOGLE_API_KEY ||
+    ''
+  ).trim();
+
   if (!apiKey) {
-    res.status(400).json({ detail: 'Save a Google API key in Settings first.' });
+    res.status(400).json({
+      detail: 'Save a Google API key in Settings first.',
+      models: [],
+      source: 'none',
+    });
     return;
   }
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`;
-    const r = await fetch(url);
-    const data = await r.json();
-    if (!r.ok) {
-      res.status(502).json({ detail: data.error?.message || 'Google API error' });
-      return;
-    }
-    const models = (data.models || [])
-      .filter((m) => m.name?.includes('gemini'))
-      .map((m) => ({
-        id: m.name.replace('models/', ''),
-        label: m.displayName || m.name,
-      }));
-    res.json({ models, source: 'google_api' });
-  } catch (e) {
-    res.status(502).json({ detail: e.message });
-  }
+
+  const result = await resolveGoogleModels(apiKey);
+  res.json(result);
 });
 
 router.get('/settings', requireUser, requireWorkspace, async (req, res) => {

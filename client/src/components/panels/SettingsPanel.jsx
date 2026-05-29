@@ -260,9 +260,10 @@ export default function SettingsPanel() {
     staleTime: 5 * 60_000,
   });
 
-  const googleLiveModels = googleModelsQuery.data ?? [];
+  const googleLiveModels = googleModelsQuery.data?.models ?? [];
   const googleModelsLoading = googleModelsQuery.isLoading;
   const googleModelsError = googleModelsQuery.error?.message ?? null;
+  const googleModelsWarning = googleModelsQuery.data?.warning ?? null;
 
   const modelOptions = useMemo(() => {
     const agent = (agents || []).find((a) => a.id === form.ai_provider);
@@ -495,10 +496,17 @@ export default function SettingsPanel() {
                 />
               </div>
             )}
+            {form.ai_provider === 'google' && googleModelsWarning && !googleModelsError && (
+              <AlertBanner
+                type="warning"
+                title="Using built-in Gemini models"
+                message={googleModelsWarning}
+              />
+            )}
             {form.ai_provider === 'google' && googleModelsError && (
               <AlertBanner
                 type="warning"
-                title="Could not refresh live model list"
+                title="Could not load model list"
                 message={googleModelsError}
               />
             )}

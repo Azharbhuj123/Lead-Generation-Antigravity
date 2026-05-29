@@ -1,4 +1,5 @@
 import { KEYWORDS, SCRAPE_UI_MAX_KEYWORDS } from '../config.js';
+import { externalFetch } from '../utils/externalFetch.js';
 import { parseScrapeSources } from '../data/settingsCatalog.js';
 import { getEnabledFirecrawlPlatformIds } from '../data/firecrawlPlatforms.js';
 import { mergeScrapeSourcesForRun } from '../data/scrapeSources.js';
@@ -70,7 +71,7 @@ function normalizeLead(raw) {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url, { headers: HTTP_HEADERS });
+  const res = await externalFetch(url, { headers: HTTP_HEADERS });
   if (!res.ok) {
     throw new Error(`Request failed (${res.status}) ${url}`);
   }

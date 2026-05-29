@@ -1,4 +1,5 @@
 import { AI_AGENTS } from '../data/settingsCatalog.js';
+import { externalFetch } from '../utils/externalFetch.js';
 
 function getProviderMeta(provider) {
   const meta = AI_AGENTS[provider];
@@ -172,7 +173,7 @@ function tryParseIdeas(text) {
 }
 
 async function runAnthropic(prompt, apiKey, model, maxTokens) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
+  const res = await externalFetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -194,7 +195,7 @@ async function runAnthropic(prompt, apiKey, model, maxTokens) {
 }
 
 async function runOpenAi(prompt, apiKey, model, maxTokens) {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const res = await externalFetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -213,7 +214,7 @@ async function runOpenAi(prompt, apiKey, model, maxTokens) {
 
 async function runGoogle(prompt, apiKey, model, maxTokens) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
+  const res = await externalFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
