@@ -129,6 +129,7 @@ export function AppProvider({ children }) {
   const settingsError = settingsBundleQuery.error?.message ?? null;
   const agents = settingsBundleQuery.data?.agents ?? [];
   const settings = settingsBundleQuery.data?.settings ?? null;
+  const integrations = settingsBundleQuery.data?.integrations ?? {};
   const aiReady = settingsBundleQuery.data?.aiReady ?? false;
   const [aiProvider, setAiProvider] = useState('anthropic');
   const [aiModel, setAiModel] = useState('');
@@ -569,6 +570,7 @@ export function AppProvider({ children }) {
     setAiModalState: setAiModal,
     closeAiModal,
     settings,
+    integrations,
     settingsLoading,
     settingsRefreshing,
     settingsSaving,

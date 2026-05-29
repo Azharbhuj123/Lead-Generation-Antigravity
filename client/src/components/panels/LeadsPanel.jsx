@@ -29,6 +29,7 @@ import {
 } from '../../utils/leadForm';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 import { parseScrapeSources, sourcesToSelectedKeys } from '../../data/scrapeSources';
+import { isSettingConfigured } from '../../utils/settingsSecrets';
 
 const LEADS_META = TAB_PAGE_META.leads;
 
@@ -59,6 +60,7 @@ export default function LeadsPanel() {
     triggerScraper,
     approveLeads,
     settings,
+    integrations,
   } = useApp();
 
   const defaultScrapePlatforms = useMemo(() => {
@@ -66,10 +68,12 @@ export default function LeadsPanel() {
     return sourcesToSelectedKeys(parseScrapeSources(raw));
   }, [settings]);
 
-  const hasFirecrawlKey = useMemo(() => {
-    const v = String(settings?.firecrawl_api_key?.value ?? '').trim();
-    return Boolean(v && !/^•+$/.test(v) && !v.startsWith('••••'));
-  }, [settings]);
+  const hasFirecrawlKey = useMemo(
+    () =>
+      Boolean(integrations?.firecrawl) ||
+      isSettingConfigured(settings, 'firecrawl_api_key'),
+    [integrations, settings]
+  );
 
   const [panelMode, setPanelMode] = useState(null);
   const [scrapeModalOpen, setScrapeModalOpen] = useState(false);

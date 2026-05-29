@@ -10,6 +10,7 @@ async function fetchSettingsBundle() {
   return {
     agents,
     settings: settingsRes.settings ?? {},
+    integrations: settingsRes.integrations ?? {},
     aiReady: Boolean(settingsRes.ai_ready),
     activeProvider: settingsRes.active_provider || 'anthropic',
     activeModel: settingsRes.active_model || '',

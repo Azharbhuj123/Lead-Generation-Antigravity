@@ -20,6 +20,7 @@ import {
   hasFirecrawlSourceSelected,
   parseScrapeSources,
 } from '../../data/scrapeSources';
+import { isSecretSaved as isSecretSavedUtil } from '../../utils/settingsSecrets';
 
 const META = TAB_PAGE_META.settings;
 
@@ -98,10 +99,6 @@ function settingValue(settings, key) {
   const entry = settings?.[key];
   if (!entry) return '';
   return entry.value ?? '';
-}
-
-function isSecretSaved(settings, key) {
-  return Boolean(settings?.[key]?.has_value);
 }
 
 function SecretInput({ id, label, hint, saved, value, onChange, placeholder }) {
@@ -245,7 +242,7 @@ export default function SettingsPanel() {
     [agents]
   );
 
-  const googleKeySaved = isSecretSaved(settings, 'google_api_key');
+  const googleKeySaved = isSecretSavedUtil(settings, 'google_api_key');
 
   const aiHistoryQuery = useQuery({
     queryKey: queryKeys.aiHistory,
@@ -343,6 +340,7 @@ export default function SettingsPanel() {
         telegram_chat_id: '',
         slack_webhook_url: '',
         gmail_app_password: '',
+        firecrawl_api_key: '',
       }));
     } catch (err) {
       setSaveError(err.message || 'Failed to save settings');
@@ -350,7 +348,7 @@ export default function SettingsPanel() {
   };
 
   const secretPlaceholder = (key, emptyText) =>
-    isSecretSaved(settings, key)
+    isSecretSavedUtil(settings, key)
       ? 'Leave empty to keep current key'
       : emptyText;
 
@@ -520,7 +518,7 @@ export default function SettingsPanel() {
               <div className="settings-agents-grid">
                 {(agents || []).map((agent) => {
                   const isActive = form.ai_provider === agent.id;
-                  const keySaved = isSecretSaved(settings, agent.key_field);
+                  const keySaved = isSecretSavedUtil(settings, agent.key_field);
                   return (
                     <article
                       key={agent.id}
@@ -577,7 +575,7 @@ export default function SettingsPanel() {
               <div className="settings-keys-grid">
                 {(agents || []).map((agent) => {
                   const field = agent.key_field;
-                  const saved = isSecretSaved(settings, field);
+                  const saved = isSecretSavedUtil(settings, field);
                   const isActive = form.ai_provider === agent.id;
                   return (
                     <div
@@ -638,7 +636,7 @@ export default function SettingsPanel() {
                 <SecretInput
                   id="firecrawl_api_key"
                   label="Firecrawl API key"
-                  saved={isSecretSaved(settings, 'firecrawl_api_key')}
+                  saved={isSecretSavedUtil(settings, 'firecrawl_api_key')}
                   value={form.firecrawl_api_key}
                   onChange={(v) => onField('firecrawl_api_key', v)}
                   placeholder={secretPlaceholder('firecrawl_api_key', 'fc-...')}
@@ -783,7 +781,7 @@ export default function SettingsPanel() {
                   })}
                 </div>
                 {hasFirecrawlSourceSelected(form.scrape_sources || {}) &&
-                  !isSecretSaved(settings, 'firecrawl_api_key') &&
+                  !isSecretSavedUtil(settings, 'firecrawl_api_key') &&
                   !String(form.firecrawl_api_key || '').trim() && (
                     <AlertBanner
                       type="warning"
@@ -831,7 +829,7 @@ export default function SettingsPanel() {
               <SecretInput
                 id="telegram_bot_token"
                 label="Bot token"
-                saved={isSecretSaved(settings, 'telegram_bot_token')}
+                saved={isSecretSavedUtil(settings, 'telegram_bot_token')}
                 value={form.telegram_bot_token}
                 onChange={(v) => onField('telegram_bot_token', v)}
                 placeholder={secretPlaceholder(
@@ -842,7 +840,7 @@ export default function SettingsPanel() {
               <SecretInput
                 id="telegram_chat_id"
                 label="Chat ID"
-                saved={isSecretSaved(settings, 'telegram_chat_id')}
+                saved={isSecretSavedUtil(settings, 'telegram_chat_id')}
                 value={form.telegram_chat_id}
                 onChange={(v) => onField('telegram_chat_id', v)}
                 placeholder={secretPlaceholder(
@@ -857,7 +855,7 @@ export default function SettingsPanel() {
               <SecretInput
                 id="slack_webhook_url"
                 label="Incoming webhook URL"
-                saved={isSecretSaved(settings, 'slack_webhook_url')}
+                saved={isSecretSavedUtil(settings, 'slack_webhook_url')}
                 value={form.slack_webhook_url}
                 onChange={(v) => onField('slack_webhook_url', v)}
                 placeholder={secretPlaceholder(
@@ -888,7 +886,7 @@ export default function SettingsPanel() {
               <SecretInput
                 id="gmail_app_password"
                 label="Gmail app password"
-                saved={isSecretSaved(settings, 'gmail_app_password')}
+                saved={isSecretSavedUtil(settings, 'gmail_app_password')}
                 value={form.gmail_app_password}
                 onChange={(v) => onField('gmail_app_password', v)}
                 placeholder={secretPlaceholder(

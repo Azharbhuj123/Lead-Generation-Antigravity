@@ -54,6 +54,17 @@ router.get('/google/models', requireUser, requireWorkspace, async (req, res) => 
   res.json(result);
 });
 
+function integrationFlags(settings) {
+  const pick = (key, envName) =>
+    Boolean(String(settings[key] || (envName ? process.env[envName] : '') || '').trim());
+  return {
+    firecrawl: pick('firecrawl_api_key', 'FIRECRAWL_API_KEY'),
+    google: pick('google_api_key', 'GOOGLE_API_KEY'),
+    anthropic: pick('anthropic_api_key', 'ANTHROPIC_API_KEY'),
+    openai: pick('openai_api_key', 'OPENAI_API_KEY'),
+  };
+}
+
 router.get('/settings', requireUser, requireWorkspace, async (req, res) => {
   const publicView = await req.db.getSettingsPublicView();
   const settings = await req.db.getRuntimeSettings();
@@ -61,6 +72,7 @@ router.get('/settings', requireUser, requireWorkspace, async (req, res) => {
   res.json({
     version: APP_VERSION,
     settings: publicView,
+    integrations: integrationFlags(settings),
     ai_ready: aiConfigured(settings, provider),
     active_provider: provider,
     active_model: settings.ai_model || '',
