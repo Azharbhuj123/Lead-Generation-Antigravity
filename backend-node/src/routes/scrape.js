@@ -59,6 +59,7 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
 
   const body = req.body || {};
   const kwList = body.keywords;
+  const platforms = body.platforms;
   let maxKeywords = body.max_keywords;
   if (!kwList && maxKeywords == null) {
     maxKeywords = await req.db.getSettingInt('scrape_ui_max_keywords', SCRAPE_UI_MAX_KEYWORDS);
@@ -86,6 +87,7 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
         keywords: kwList,
         maxKeywords,
         settings,
+        platforms,
       });
       state.lastResult = result;
       await req.db.finishScrapeRun(runRow.id, {

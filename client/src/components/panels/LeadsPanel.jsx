@@ -28,6 +28,7 @@ import {
   leadToForm,
 } from '../../utils/leadForm';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+import { parseScrapeSources, sourcesToSelectedKeys } from '../../data/scrapeSources';
 
 const LEADS_META = TAB_PAGE_META.leads;
 
@@ -57,7 +58,18 @@ export default function LeadsPanel() {
     refreshLeads,
     triggerScraper,
     approveLeads,
+    settings,
   } = useApp();
+
+  const defaultScrapePlatforms = useMemo(() => {
+    const raw = settings?.scrape_sources?.value;
+    return sourcesToSelectedKeys(parseScrapeSources(raw));
+  }, [settings]);
+
+  const hasFirecrawlKey = useMemo(() => {
+    const v = String(settings?.firecrawl_api_key?.value ?? '').trim();
+    return Boolean(v && !/^•+$/.test(v) && !v.startsWith('••••'));
+  }, [settings]);
 
   const [panelMode, setPanelMode] = useState(null);
   const [scrapeModalOpen, setScrapeModalOpen] = useState(false);
@@ -342,10 +354,10 @@ export default function LeadsPanel() {
     openScrapeModal();
   };
 
-  const handleStartScrape = async (keywords) => {
+  const handleStartScrape = async ({ keywords, platforms }) => {
     setScrapeFinishedHandled(false);
     try {
-      return await triggerScraper({ keywords });
+      return await triggerScraper({ keywords, platforms });
     } catch (e) {
       showToast('error', e.message || 'Could not start scraper.');
       throw e;
@@ -761,6 +773,8 @@ export default function LeadsPanel() {
         scraperRunning={scraperRunning}
         scrapeStatus={scrapeStatus}
         pendingLeads={pendingForModal}
+        defaultPlatformKeys={defaultScrapePlatforms}
+        hasFirecrawlKey={hasFirecrawlKey}
         onStartScrape={handleStartScrape}
         onApprove={handleApproveMany}
         onReject={handleRejectMany}

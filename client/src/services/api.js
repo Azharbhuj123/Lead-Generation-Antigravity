@@ -41,9 +41,12 @@ export async function fetchScrapeKeywords() {
   return data.keywords ?? [];
 }
 
-export async function runScraper({ keywords, maxKeywords } = {}) {
+export async function runScraper({ keywords, platforms, maxKeywords } = {}) {
   if (keywords?.length) {
-    return apiV1.post('/scrape/run', { keywords });
+    return apiV1.post('/scrape/run', {
+      keywords,
+      ...(platforms?.length ? { platforms } : {}),
+    });
   }
   const params =
     maxKeywords !== undefined && maxKeywords !== null

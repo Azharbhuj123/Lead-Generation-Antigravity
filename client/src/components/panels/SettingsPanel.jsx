@@ -13,6 +13,13 @@ import BackendSection from '../settings/BackendSection';
 import WorkspaceSection from '../settings/WorkspaceSection';
 import { normalizeAgentModels } from '../../utils/helpers';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
+import {
+  ALL_SCRAPE_SOURCES,
+  API_SCRAPE_SOURCES,
+  FIRECRAWL_SCRAPE_SOURCES,
+  hasFirecrawlSourceSelected,
+  parseScrapeSources,
+} from '../../data/scrapeSources';
 
 const META = TAB_PAGE_META.settings;
 
@@ -46,29 +53,6 @@ const SECRET_FORM_KEYS = [
   'gmail_app_password',
 ];
 
-const SCRAPE_SOURCE_KEYS = [
-  { key: 'remoteok', label: 'RemoteOK', description: 'Public remote jobs API' },
-  { key: 'remotive', label: 'Remotive', description: 'Curated remote listings' },
-  { key: 'arbeitnow', label: 'Arbeitnow', description: 'Europe-focused board' },
-  { key: 'jobicy', label: 'Jobicy', description: 'Startup & tech roles' },
-  {
-    key: 'google_jobs',
-    label: 'Google Jobs',
-    description: 'Discovery via Firecrawl',
-    requiresFirecrawl: true,
-  },
-];
-
-function parseScrapeSources(raw) {
-  const defaults = Object.fromEntries(SCRAPE_SOURCE_KEYS.map((s) => [s.key, true]));
-  if (!raw) return defaults;
-  try {
-    return { ...defaults, ...JSON.parse(raw) };
-  } catch {
-    return defaults;
-  }
-}
-
 const EMPTY_SETTINGS_FORM = {
   ai_provider: 'anthropic',
   ai_model: '',
@@ -85,13 +69,7 @@ const EMPTY_SETTINGS_FORM = {
   slack_webhook_url: '',
   gmail_app_password: '',
   firecrawl_api_key: '',
-  scrape_sources: {
-    remoteok: true,
-    remotive: true,
-    arbeitnow: true,
-    jobicy: true,
-    google_jobs: true,
-  },
+  scrape_sources: parseScrapeSources(null),
 };
 
 function buildSavePayload(form) {
@@ -658,7 +636,8 @@ export default function SettingsPanel() {
                   placeholder={secretPlaceholder('firecrawl_api_key', 'fc-...')}
                   hint={
                     <>
-                      Required for Google Jobs. Get a key at{' '}
+                      Required for LinkedIn, Upwork, Indeed, and other Firecrawl platforms. Get a
+                      key at{' '}
                       <a
                         href="https://firecrawl.dev"
                         target="_blank"
@@ -677,7 +656,8 @@ export default function SettingsPanel() {
                 <div className="settings-scraper-sources-head">
                   <p className="settings-group-label">Scrape sources</p>
                   <p className="settings-hint settings-scraper-sources-desc">
-                    Choose which job boards to query when you run a scrape from Leads.
+                    Default platforms when you scrape from Leads. You can override per run in the
+                    scrape modal.
                   </p>
                   <div className="settings-scraper-sources-actions">
                     <button
@@ -687,7 +667,7 @@ export default function SettingsPanel() {
                         setForm((f) => ({
                           ...f,
                           scrape_sources: Object.fromEntries(
-                            SCRAPE_SOURCE_KEYS.map((s) => [s.key, true])
+                            ALL_SCRAPE_SOURCES.map((s) => [s.key, true])
                           ),
                         }))
                       }
@@ -701,7 +681,7 @@ export default function SettingsPanel() {
                         setForm((f) => ({
                           ...f,
                           scrape_sources: Object.fromEntries(
-                            SCRAPE_SOURCE_KEYS.map((s) => [s.key, false])
+                            ALL_SCRAPE_SOURCES.map((s) => [s.key, false])
                           ),
                         }))
                       }
@@ -710,12 +690,13 @@ export default function SettingsPanel() {
                     </button>
                   </div>
                 </div>
+                <p className="settings-group-label settings-scraper-subgroup">Job board APIs</p>
                 <div
                   className="settings-scrape-source-grid"
                   role="group"
-                  aria-label="Scrape sources"
+                  aria-label="API scrape sources"
                 >
-                  {SCRAPE_SOURCE_KEYS.map((src) => {
+                  {API_SCRAPE_SOURCES.map((src) => {
                     const checked = Boolean(form.scrape_sources?.[src.key]);
                     return (
                       <label
@@ -749,13 +730,57 @@ export default function SettingsPanel() {
                     );
                   })}
                 </div>
-                {form.scrape_sources?.google_jobs &&
+                <p className="settings-group-label settings-scraper-subgroup">
+                  US remote (Firecrawl)
+                </p>
+                <div
+                  className="settings-scrape-source-grid"
+                  role="group"
+                  aria-label="Firecrawl scrape sources"
+                >
+                  {FIRECRAWL_SCRAPE_SOURCES.map((src) => {
+                    const checked = Boolean(form.scrape_sources?.[src.key]);
+                    return (
+                      <label
+                        key={src.key}
+                        className={`settings-scrape-source-chip settings-scrape-source-firecrawl${
+                          checked ? ' is-on' : ''
+                        }`}
+                      >
+                        <span className="settings-scrape-source-chip-head">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                scrape_sources: {
+                                  ...f.scrape_sources,
+                                  [src.key]: e.target.checked,
+                                },
+                              }))
+                            }
+                          />
+                          <span className="settings-scrape-source-chip-label">
+                            {src.label}
+                          </span>
+                        </span>
+                        {src.description && (
+                          <span className="settings-scrape-source-chip-desc">
+                            {src.description}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+                {hasFirecrawlSourceSelected(form.scrape_sources || {}) &&
                   !isSecretSaved(settings, 'firecrawl_api_key') &&
                   !String(form.firecrawl_api_key || '').trim() && (
                     <AlertBanner
                       type="warning"
                       title="Firecrawl key needed"
-                      message="Google Jobs is enabled but no Firecrawl API key is saved yet."
+                      message="One or more Firecrawl platforms are enabled but no API key is saved yet."
                     />
                   )}
               </div>

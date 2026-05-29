@@ -6019,6 +6019,17 @@ textarea.input {
   gap: 12px;
 }
 
+.settings-scraper-subgroup {
+  margin: 14px 0 8px;
+  font-size: 12px;
+}
+
+.settings-scrape-source-firecrawl.is-on,
+.settings-scrape-source-firecrawl:has(input:checked) {
+  border-color: rgba(99, 102, 241, 0.4);
+  background: rgba(99, 102, 241, 0.06);
+}
+
 .settings-scraper-sources-head .settings-group-label {
   margin: 0 0 4px;
   padding-bottom: 0;
@@ -6611,7 +6622,7 @@ textarea.input {
 }
 
 .scrape-modal.modal-card {
-  width: min(720px, 96vw);
+  width: min(800px, 96vw);
   max-height: min(90vh, 820px);
   display: flex;
   flex-direction: column;
@@ -6687,11 +6698,82 @@ textarea.input {
   color: var(--text3);
 }
 
+.scrape-platform-section {
+  margin-bottom: 20px;
+}
+
+.scrape-keywords-section {
+  margin-bottom: 0;
+}
+
+.scrape-section-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+}
+
+.scrape-section-hint {
+  font-size: 11px;
+  color: var(--text3);
+  margin: 0 0 8px;
+}
+
+.scrape-section-hint-spaced {
+  margin-top: 14px;
+}
+
+.scrape-platform-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.scrape-platform-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  max-width: none;
+  width: 100%;
+}
+
+.scrape-platform-chip span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.scrape-platform-chip strong {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.scrape-platform-chip small {
+  font-size: 10px;
+  color: var(--text3);
+  font-weight: 400;
+}
+
+.scrape-platform-firecrawl.is-on,
+.scrape-platform-firecrawl:has(input:checked) {
+  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.scrape-modal-firecrawl-warn {
+  margin-bottom: 14px;
+}
+
 .scrape-keyword-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  max-height: min(260px, 38vh);
+  max-height: min(220px, 32vh);
   overflow-y: auto;
   padding: 4px 2px 8px;
   margin-bottom: 0;

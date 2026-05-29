@@ -1,6 +1,8 @@
 import { KEYWORDS, SCRAPE_UI_MAX_KEYWORDS } from '../config.js';
 import { parseScrapeSources } from '../data/settingsCatalog.js';
-import { searchGoogleJobs } from './firecrawlService.js';
+import { getEnabledFirecrawlPlatformIds } from '../data/firecrawlPlatforms.js';
+import { mergeScrapeSourcesForRun } from '../data/scrapeSources.js';
+import { searchFirecrawlJobs } from './firecrawlService.js';
 import { htmlToPlainText } from '../utils/textClean.js';
 
 const REMOTEOK_URL = 'https://remoteok.com/api';
@@ -134,12 +136,18 @@ async function scrapeJobicy() {
   }));
 }
 
-export async function runScrapeWorkflow(db, { keywords, maxKeywords, settings } = {}) {
+export async function runScrapeWorkflow(
+  db,
+  { keywords, maxKeywords, settings, platforms } = {}
+) {
   const terms = Array.isArray(keywords) && keywords.length
     ? keywords.map((k) => String(k).trim()).filter(Boolean)
     : KEYWORDS.slice(0, maxKeywords > 0 ? maxKeywords : (maxKeywords === 0 ? KEYWORDS.length : SCRAPE_UI_MAX_KEYWORDS));
 
-  const sources = parseScrapeSources(settings?.scrape_sources);
+  const sources = mergeScrapeSourcesForRun(
+    parseScrapeSources(settings?.scrape_sources),
+    platforms
+  );
   const scrapeTasks = [];
   const errors = [];
 
@@ -147,11 +155,21 @@ export async function runScrapeWorkflow(db, { keywords, maxKeywords, settings } 
   if (sources.remotive) scrapeTasks.push(scrapeRemotive());
   if (sources.arbeitnow) scrapeTasks.push(scrapeArbeitnow());
   if (sources.jobicy) scrapeTasks.push(scrapeJobicy());
+
   const fcKey = String(settings?.firecrawl_api_key || process.env.FIRECRAWL_API_KEY || '').trim();
-  if (sources.google_jobs && fcKey) {
-    scrapeTasks.push(searchGoogleJobs(terms, fcKey, { limit: 20 }));
-  } else if (sources.google_jobs && !fcKey) {
-    errors.push('Google Jobs (Firecrawl) skipped — add FIRECRAWL_API_KEY in Settings or .env');
+  const fcPlatforms = getEnabledFirecrawlPlatformIds(sources);
+  if (fcPlatforms.length && fcKey) {
+    scrapeTasks.push(
+      searchFirecrawlJobs(terms, fcKey, fcPlatforms, { limitPerQuery: 8, maxTotal: 48 })
+    );
+  } else if (fcPlatforms.length && !fcKey) {
+    errors.push(
+      `Firecrawl platforms skipped (${fcPlatforms.join(', ')}) — add Firecrawl API key in Settings or .env`
+    );
+  }
+
+  if (!scrapeTasks.length) {
+    errors.push('No platforms selected — enable at least one source in the scrape modal.');
   }
 
   const jobs = await Promise.allSettled(scrapeTasks.length ? scrapeTasks : [Promise.resolve([])]);
@@ -183,6 +201,9 @@ export async function runScrapeWorkflow(db, { keywords, maxKeywords, settings } 
     new_leads: newLeads,
     listings_seen: filtered.length,
     keywords_used: terms.length,
+    platforms_used: Object.entries(sources)
+      .filter(([, on]) => on)
+      .map(([k]) => k),
     pending_lead_ids: pendingLeadIds,
     pending_leads: pendingLeads,
     errors,

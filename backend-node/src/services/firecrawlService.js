@@ -1,3 +1,8 @@
+import {
+  FIRECRAWL_PLATFORMS,
+  getEnabledFirecrawlPlatformIds,
+} from '../data/firecrawlPlatforms.js';
+
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
 
 function normalizeSearchItems(data) {
@@ -8,7 +13,7 @@ function normalizeSearchItems(data) {
   return [];
 }
 
-function mapItemToLead(item, keyword) {
+function mapItemToLead(item, keyword, platformName) {
   const url = item.url || item.link || item.sourceURL || '';
   const title =
     item.title ||
@@ -25,17 +30,20 @@ function mapItemToLead(item, keyword) {
   if (!url && !title) return null;
 
   return {
-    url: url || `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs`)}`,
+    url:
+      url ||
+      `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs USA`)}`,
     title: String(title).trim().slice(0, 200),
-    company: item.metadata?.siteName || item.metadata?.ogSiteName || 'Web',
+    company: item.metadata?.siteName || item.metadata?.ogSiteName || platformName,
     description: String(description).trim(),
-    platform: 'Google Jobs',
+    platform: platformName,
     category: 'job',
     skills: keyword,
+    country: 'United States',
   };
 }
 
-async function firecrawlSearch(query, apiKey, limit = 12) {
+async function firecrawlSearch(query, apiKey, limit = 10, country = 'us') {
   const res = await fetch(`${FIRECRAWL_API}/search`, {
     method: 'POST',
     headers: {
@@ -46,7 +54,7 @@ async function firecrawlSearch(query, apiKey, limit = 12) {
       query,
       limit,
       lang: 'en',
-      country: 'us',
+      country,
       scrapeOptions: { formats: ['markdown'] },
     }),
   });
@@ -64,41 +72,70 @@ async function firecrawlSearch(query, apiKey, limit = 12) {
   return normalizeSearchItems(data.data ?? data);
 }
 
+function dedupeLeads(leads, maxTotal) {
+  const seen = new Set();
+  const out = [];
+  for (const lead of leads) {
+    const key = `${lead.url}::${lead.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(lead);
+    if (out.length >= maxTotal) break;
+  }
+  return out;
+}
+
 /**
- * Search job listings via Firecrawl (Google-style queries per keyword).
+ * Search US remote job listings on selected platforms via Firecrawl.
+ * @param {string[]} keywords
+ * @param {string} apiKey
+ * @param {string[]} platformIds - keys from FIRECRAWL_PLATFORMS
  */
-export async function searchGoogleJobs(keywords, apiKey, { limit = 12 } = {}) {
+export async function searchFirecrawlJobs(
+  keywords,
+  apiKey,
+  platformIds,
+  { limitPerQuery = 8, maxTotal = 48 } = {}
+) {
   if (!apiKey?.trim()) return [];
+
+  const platforms = (platformIds || [])
+    .map((id) => FIRECRAWL_PLATFORMS[id] && { id, ...FIRECRAWL_PLATFORMS[id] })
+    .filter(Boolean);
+  if (!platforms.length) return [];
 
   const terms = (keywords || []).map((k) => String(k).trim()).filter(Boolean).slice(0, 8);
   if (!terms.length) return [];
 
-  const perTerm = Math.max(5, Math.ceil(limit / terms.length));
-  const tasks = terms.map((keyword) =>
-    firecrawlSearch(`${keyword} remote job hiring`, apiKey, perTerm)
-      .then((items) =>
-        items
-          .map((item) => mapItemToLead(item, keyword))
-          .filter(Boolean)
-      )
-      .catch((err) => {
-        console.warn(`Firecrawl search failed for "${keyword}":`, err.message);
-        return [];
-      })
-  );
+  const perQuery = Math.max(4, Math.min(limitPerQuery, 12));
+  const jobs = [];
 
-  const batches = await Promise.all(tasks);
-  const seen = new Set();
-  const leads = [];
-
-  for (const batch of batches) {
-    for (const lead of batch) {
-      const key = `${lead.url}::${lead.title.toLowerCase()}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      leads.push(lead);
+  for (const { id, platformName, buildQuery, country } of platforms) {
+    for (const keyword of terms) {
+      jobs.push({ id, keyword, platformName, query: buildQuery(keyword), country: country || 'us' });
     }
   }
 
-  return leads.slice(0, limit * 2);
+  const results = await Promise.all(
+    jobs.map(async ({ id, keyword, platformName, query, country }) => {
+      try {
+        const items = await firecrawlSearch(query, apiKey, perQuery, country);
+        return items
+          .map((item) => mapItemToLead(item, keyword, platformName))
+          .filter(Boolean);
+      } catch (err) {
+        console.warn(`Firecrawl [${id}] "${keyword}":`, err.message);
+        return [];
+      }
+    })
+  );
+
+  return dedupeLeads(results.flat(), maxTotal);
 }
+
+/** @deprecated Use searchFirecrawlJobs with platformIds from sources */
+export async function searchGoogleJobs(keywords, apiKey, options = {}) {
+  return searchFirecrawlJobs(keywords, apiKey, ['google_jobs'], options);
+}
+
+export { getEnabledFirecrawlPlatformIds };
