@@ -93,7 +93,8 @@ export default function ScrapeLeadsModal({
     });
   };
 
-  const togglePlatform = (key) => {
+  const togglePlatform = (key, { requiresFirecrawl = false } = {}) => {
+    if (requiresFirecrawl && !hasFirecrawlKey) return;
     setSelectedPlatforms((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -101,6 +102,13 @@ export default function ScrapeLeadsModal({
       return next;
     });
   };
+
+  const firecrawlSelectedCount = FIRECRAWL_SCRAPE_SOURCES.filter((s) =>
+    selectedPlatforms.has(s.key)
+  ).length;
+  const apiSelectedCount = API_SCRAPE_SOURCES.filter((s) =>
+    selectedPlatforms.has(s.key)
+  ).length;
 
   const addCustomKeyword = () => {
     const kw = customKeyword.trim();
@@ -231,116 +239,161 @@ export default function ScrapeLeadsModal({
 
         <div className="modal-body scrape-modal-body">
           {step === 'keywords' && (
-            <>
-              {needsFirecrawlKey && (
-                <p className="scrape-modal-error scrape-modal-firecrawl-warn" role="alert">
-                  Add a Firecrawl API key in Settings to scrape LinkedIn, Upwork, Indeed, and
-                  other Firecrawl platforms.
-                </p>
-              )}
-
-              <section className="scrape-platform-section">
-                <div className="scrape-keyword-actions">
-                  <p className="scrape-section-label">Platforms</p>
-                  <button type="button" className="btn btn-sm" onClick={selectUsRemoteDefaults}>
-                    US remote preset
-                  </button>
-                  <button type="button" className="btn btn-sm" onClick={selectAllPlatforms}>
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setSelectedPlatforms(new Set())}
-                  >
-                    Clear
-                  </button>
-                  <span className="scrape-keyword-count">
-                    {selectedPlatforms.size} selected
-                  </span>
-                </div>
-
-                <p className="scrape-section-hint">Job board APIs (no Firecrawl key)</p>
-                <div className="scrape-platform-grid">
-                  {API_SCRAPE_SOURCES.map((src) => (
-                    <label key={src.key} className="scrape-keyword-chip scrape-platform-chip">
-                      <input
-                        type="checkbox"
-                        checked={selectedPlatforms.has(src.key)}
-                        onChange={() => togglePlatform(src.key)}
-                      />
-                      <span>
-                        <strong>{src.label}</strong>
-                        <small>{src.description}</small>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-
-                <p className="scrape-section-hint scrape-section-hint-spaced">
-                  US remote via Firecrawl (LinkedIn, Upwork, Indeed, …)
-                </p>
-                <div className="scrape-platform-grid">
-                  {FIRECRAWL_SCRAPE_SOURCES.map((src) => (
-                    <label
-                      key={src.key}
-                      className={`scrape-keyword-chip scrape-platform-chip scrape-platform-firecrawl${
-                        selectedPlatforms.has(src.key) ? ' is-on' : ''
-                      }`}
+            <div className="scrape-modal-config">
+              <section className="scrape-config-col scrape-config-platforms">
+                <div className="scrape-section-head">
+                  <div className="scrape-section-title-row">
+                    <h3 className="scrape-section-label">Platforms</h3>
+                    <span className="scrape-section-count">
+                      {selectedPlatforms.size} selected
+                    </span>
+                  </div>
+                  <div className="scrape-section-toolbar">
+                    <button type="button" className="btn btn-sm" onClick={selectUsRemoteDefaults}>
+                      US remote preset
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={selectAllPlatforms}>
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelectedPlatforms(new Set())}
                     >
-                      <input
-                        type="checkbox"
-                        checked={selectedPlatforms.has(src.key)}
-                        onChange={() => togglePlatform(src.key)}
-                      />
-                      <span>
-                        <strong>{src.label}</strong>
-                        <small>{src.description}</small>
-                      </span>
-                    </label>
-                  ))}
+                      Clear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="scrape-source-group">
+                  <div className="scrape-group-head">
+                    <span className="scrape-group-label">Job board APIs</span>
+                    <span className="scrape-group-meta">No Firecrawl key</span>
+                    {apiSelectedCount > 0 && (
+                      <span className="scrape-group-count">{apiSelectedCount}</span>
+                    )}
+                  </div>
+                  <div className="scrape-chip-scroll">
+                    <div className="scrape-chip-grid">
+                      {API_SCRAPE_SOURCES.map((src) => (
+                        <label
+                          key={src.key}
+                          className="scrape-chip"
+                          title={src.description}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPlatforms.has(src.key)}
+                            onChange={() => togglePlatform(src.key)}
+                          />
+                          <span>{src.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`scrape-source-group scrape-source-firecrawl${
+                    !hasFirecrawlKey ? ' is-locked' : ''
+                  }`}
+                >
+                  <div className="scrape-group-head">
+                    <span className="scrape-group-label">Firecrawl · US remote</span>
+                    {hasFirecrawlKey ? (
+                      <span className="scrape-status-pill scrape-status-ok">Key saved</span>
+                    ) : (
+                      <span className="scrape-status-pill scrape-status-warn">Key required</span>
+                    )}
+                    {firecrawlSelectedCount > 0 && (
+                      <span className="scrape-group-count">{firecrawlSelectedCount}</span>
+                    )}
+                  </div>
+                  {!hasFirecrawlKey && (
+                    <p className="scrape-group-hint" role="status">
+                      Add your Firecrawl API key in Settings → Scraper, then save. LinkedIn,
+                      Upwork, and similar platforms need it.
+                    </p>
+                  )}
+                  <div className="scrape-chip-scroll">
+                    <div className="scrape-chip-grid">
+                      {FIRECRAWL_SCRAPE_SOURCES.map((src) => {
+                        const checked = selectedPlatforms.has(src.key);
+                        const locked = !hasFirecrawlKey;
+                        return (
+                          <label
+                            key={src.key}
+                            className={`scrape-chip scrape-chip-firecrawl${
+                              checked ? ' is-on' : ''
+                            }${locked ? ' is-disabled' : ''}`}
+                            title={
+                              locked
+                                ? `${src.description} — add Firecrawl key in Settings`
+                                : src.description
+                            }
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={locked}
+                              onChange={() =>
+                                togglePlatform(src.key, { requiresFirecrawl: true })
+                              }
+                            />
+                            <span>{src.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
               </section>
 
-              <section className="scrape-platform-section scrape-keywords-section">
-                <div className="scrape-keyword-actions">
-                  <p className="scrape-section-label">Keywords</p>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setSelected(new Set(keywordList))}
-                    disabled={keywordsLoading}
-                  >
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => setSelected(new Set())}
-                    disabled={keywordsLoading}
-                  >
-                    Clear
-                  </button>
-                  <span className="scrape-keyword-count">{selected.size} selected</span>
+              <section className="scrape-config-col scrape-config-keywords">
+                <div className="scrape-section-head">
+                  <div className="scrape-section-title-row">
+                    <h3 className="scrape-section-label">Keywords</h3>
+                    <span className="scrape-section-count">{selected.size} selected</span>
+                  </div>
+                  <div className="scrape-section-toolbar">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelected(new Set(keywordList))}
+                      disabled={keywordsLoading}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelected(new Set())}
+                      disabled={keywordsLoading}
+                    >
+                      Clear
+                    </button>
+                  </div>
                 </div>
 
                 {keywordsLoading ? (
-                  <div className="scrape-modal-loading">
+                  <div className="scrape-modal-loading scrape-modal-loading-compact">
                     <Spinner size="md" label="Loading keywords…" />
                   </div>
                 ) : (
                   <>
-                    <div className="scrape-keyword-grid">
-                      {keywordList.map((kw) => (
-                        <label key={kw} className="scrape-keyword-chip">
-                          <input
-                            type="checkbox"
-                            checked={selected.has(kw)}
-                            onChange={() => toggleKeyword(kw)}
-                          />
-                          <span>{kw}</span>
-                        </label>
-                      ))}
+                    <div className="scrape-chip-scroll scrape-chip-scroll-keywords">
+                      <div className="scrape-chip-grid">
+                        {keywordList.map((kw) => (
+                          <label key={kw} className="scrape-chip">
+                            <input
+                              type="checkbox"
+                              checked={selected.has(kw)}
+                              onChange={() => toggleKeyword(kw)}
+                            />
+                            <span>{kw}</span>
+                          </label>
+                        ))}
+                      </div>
                     </div>
                     <div className="scrape-custom-keyword">
                       <label className="scrape-custom-keyword-label" htmlFor="scrape-custom-kw">
@@ -372,7 +425,14 @@ export default function ScrapeLeadsModal({
                   </>
                 )}
               </section>
-            </>
+
+              {needsFirecrawlKey && (
+                <p className="scrape-modal-banner scrape-modal-firecrawl-warn" role="alert">
+                  <Icon name="alert-circle" size={16} />
+                  Deselect Firecrawl platforms or add your API key in Settings to start scraping.
+                </p>
+              )}
+            </div>
           )}
 
           {step === 'running' && (
