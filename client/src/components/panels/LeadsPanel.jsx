@@ -572,12 +572,13 @@ export default function LeadsPanel() {
         {pending.length > 0 && activeReviewTab !== REVIEW_PENDING && (
           <AlertBanner
             type="warning"
+            className="leads-pending-banner"
             title={`${pending.length} lead(s) awaiting approval`}
             message="Review pending leads before they appear in your approved pipeline."
             action={
               <button
                 type="button"
-                className="btn btn-sm btn-accent"
+                className="btn btn-sm"
                 onClick={() => setActiveReviewTab(REVIEW_PENDING)}
               >
                 Review pending

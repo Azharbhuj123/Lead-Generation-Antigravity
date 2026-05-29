@@ -14,6 +14,7 @@ export default function AlertBanner({
   onDismiss,
   action,
   autoDismissMs = 0,
+  className = '',
 }) {
   useEffect(() => {
     if (!autoDismissMs || !onDismiss) return undefined;
@@ -23,15 +24,22 @@ export default function AlertBanner({
 
   if (!message && !title) return null;
 
+  const hasAction = Boolean(action);
+
   return (
-    <div className={`alert-banner alert-${type}`} role="alert">
+    <div
+      className={`alert-banner alert-${type}${hasAction ? ' has-action' : ''} ${className}`.trim()}
+      role="alert"
+    >
       <span className="alert-icon" aria-hidden="true">
         {ICONS[type] || ICONS.info}
       </span>
-      <div className="alert-body">
-        {title && <div className="alert-title">{title}</div>}
-        {message && <div className="alert-message">{message}</div>}
-        {action}
+      <div className="alert-content">
+        <div className="alert-body">
+          {title && <div className="alert-title">{title}</div>}
+          {message && <div className="alert-message">{message}</div>}
+        </div>
+        {hasAction && <div className="alert-actions">{action}</div>}
       </div>
       {onDismiss && (
         <button
