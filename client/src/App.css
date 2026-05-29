@@ -4938,10 +4938,10 @@ textarea.input {
 .settings-layout {
   max-width: 920px;
   margin: 0 auto;
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .settings-panel .settings-form {
@@ -5030,12 +5030,13 @@ textarea.input {
 .settings-section {
   padding: 0;
   overflow: hidden;
+  border-radius: var(--radius-lg);
 }
 
 .settings-section-head {
   display: flex;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 18px 20px 16px;
   border-bottom: 1px solid var(--border);
   background: rgba(255, 255, 255, 0.02);
 }
@@ -5083,7 +5084,7 @@ textarea.input {
 }
 
 .settings-section-body {
-  padding: 18px 20px 20px;
+  padding: 18px 20px 22px;
 }
 
 .backend-switcher {
@@ -5195,6 +5196,7 @@ textarea.input {
 
 .settings-input {
   width: 100%;
+  min-height: 42px;
   padding: 11px 40px 11px 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -5275,7 +5277,7 @@ textarea.input {
 }
 
 .settings-agent-card {
-  padding: 14px 16px;
+  padding: 14px 16px 15px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg);
@@ -5398,7 +5400,7 @@ textarea.input {
 }
 
 .settings-key-card {
-  padding: 14px;
+  padding: 14px 14px 15px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg);
@@ -5490,7 +5492,7 @@ textarea.input {
   margin-top: 4px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border2);
-  background: color-mix(in srgb, var(--bg2) 92%, transparent);
+  background: color-mix(in srgb, var(--bg2) 94%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: 0 -8px 24px var(--shadow-modal);
 }
@@ -5702,6 +5704,7 @@ textarea.input {
 @media (max-width: 900px) {
   .settings-layout {
     max-width: 100%;
+    padding: 10px 8px;
   }
 
   .settings-grid-2,
@@ -5728,16 +5731,75 @@ textarea.input {
     width: 100%;
     justify-content: center;
   }
+
+  .workspace-section {
+    padding: 16px 16px 20px;
+  }
 }
 
 @media (max-width: 600px) {
+  .settings-layout {
+    gap: 14px;
+    padding: 8px 6px;
+  }
+
+  .settings-section {
+    border-radius: var(--radius);
+  }
+
   .settings-section-head {
     flex-direction: column;
     gap: 10px;
+    padding: 14px 14px 12px;
+  }
+
+  .settings-section-body {
+    padding: 14px;
   }
 
   .settings-status-card {
     padding: 14px;
+    gap: 10px;
+  }
+
+  .settings-agent-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .settings-agent-card-badges {
+    justify-content: flex-start;
+  }
+
+  .settings-save-bar {
+    padding: 12px;
+  }
+
+  .workspace-section {
+    padding: 14px;
+  }
+
+  .workspace-form-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .workspace-form-row input,
+  .workspace-form-row button {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .member-list li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .member-remove {
+    padding: 0;
   }
 }
 
@@ -6238,9 +6300,11 @@ textarea.input {
 }
 
 .workspace-section {
-  margin-bottom: 28px;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+  padding: 18px 20px 22px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg2);
 }
 
 .workspace-active-card {
@@ -6249,6 +6313,27 @@ textarea.input {
   border: 1px solid var(--accent-soft-border);
   background: var(--accent-soft);
   margin-bottom: 12px;
+}
+
+.workspace-section .settings-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.workspace-block,
+.workspace-form,
+.workspace-members {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.workspace-block:first-of-type {
+  margin-top: 10px;
+  padding-top: 0;
+  border-top: 0;
 }
 
 .workspace-code {
@@ -6324,6 +6409,7 @@ textarea.input {
 .workspace-form-row input {
   flex: 1;
   min-width: 160px;
+  min-height: 42px;
   padding: 10px 12px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
@@ -6332,6 +6418,7 @@ textarea.input {
 }
 
 .workspace-form-row button {
+  min-height: 42px;
   padding: 10px 16px;
   border-radius: var(--radius);
   border: 1px solid var(--border2);
@@ -6350,7 +6437,7 @@ textarea.input {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 10px 0;
+  padding: 12px 0;
   border-bottom: 1px solid var(--border);
   gap: 12px;
 }
@@ -6371,6 +6458,7 @@ textarea.input {
 
 .auth-logout-btn {
   margin-top: 20px;
+  min-height: 42px;
   padding: 10px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
