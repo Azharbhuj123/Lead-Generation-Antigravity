@@ -1,9 +1,17 @@
 import { externalFetch } from '../utils/externalFetch.js';
 import {
-  extractJobLinksFromMarkdown,
+  detectPlatformFromUrl,
   isCategoryListingUrl,
   shouldScrapeJobUrl,
 } from '../utils/jobUrlUtils.js';
+import {
+  isListingPageLead,
+  parseJobsFromListingMarkdown,
+} from '../utils/jobListingExtract.js';
+import {
+  companyFromJobUrl,
+  parseTitleAndCompany,
+} from '../utils/jobLeadParse.js';
 import { mergeParsedIntoLead, parseJobListingText } from '../utils/jobListingParser.js';
 
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
@@ -19,7 +27,7 @@ async function firecrawlScrapeUrl(url, apiKey) {
       url,
       formats: ['markdown'],
       onlyMainContent: true,
-      timeout: 45000,
+      timeout: 55000,
     }),
   });
 
@@ -39,7 +47,7 @@ async function firecrawlScrapeUrl(url, apiKey) {
 }
 
 function enrichFromText(lead) {
-  const text = [lead.description, lead.notes].filter(Boolean).join('\n\n');
+  const text = [lead.description, lead.source_markdown].filter(Boolean).join('\n\n');
   const parsed = parseJobListingText(text, {
     platform: lead.platform,
     title: lead.title,
@@ -47,85 +55,149 @@ function enrichFromText(lead) {
   return mergeParsedIntoLead(lead, parsed);
 }
 
+export function enrichFromTextExport(lead) {
+  return enrichFromText(lead);
+}
+
+export async function enrichFromScrapeExport(lead, apiKey) {
+  return enrichFromScrape(lead, apiKey);
+}
+
+function resolveScrapedTitle(metadata, markdown, fallback) {
+  const metaTitle = metadata?.title || metadata?.ogTitle || '';
+  if (metaTitle && !isListingPageLead({ title: metaTitle })) {
+    const parsed = parseTitleAndCompany(metaTitle);
+    return parsed.jobTitle || metaTitle;
+  }
+  const h1 = markdown.match(/^#\s+(.+)$/m);
+  if (h1?.[1] && !isListingPageLead({ title: h1[1] })) return h1[1].trim();
+  return fallback;
+}
+
 async function enrichFromScrape(lead, apiKey) {
   const { markdown, metadata } = await firecrawlScrapeUrl(lead.url, apiKey);
-  const title =
-    metadata.title || lead.title;
-  const parsed = parseJobListingText(markdown, {
+  const rawTitle = resolveScrapedTitle(metadata, markdown, lead.title);
+  const parsed = parseTitleAndCompany(rawTitle);
+  const company =
+    companyFromJobUrl(lead.url, lead.platform) ||
+    parsed.company ||
+    lead.company ||
+    '';
+
+  const parsedFields = parseJobListingText(markdown, {
     platform: lead.platform,
-    title,
+    title: parsed.jobTitle || rawTitle,
   });
+
   return mergeParsedIntoLead(
     {
       ...lead,
-      title: title || lead.title,
+      title: parsed.jobTitle || rawTitle,
+      name: parsed.jobTitle || rawTitle,
+      company: company.slice(0, 120),
       description: markdown.slice(0, 4000),
+      category: 'job',
+      source_markdown: undefined,
     },
-    parsed
+    parsedFields
   );
 }
 
-async function expandCategoryToJobs(lead, apiKey, keyword) {
-  const { markdown } = await firecrawlScrapeUrl(lead.url, apiKey);
-  const platformKey = (lead.platform || '').toLowerCase();
-  const links = extractJobLinksFromMarkdown(markdown, platformKey.includes('upwork') ? 'upwork' : null);
+async function expandListingToJobs(lead, apiKey, keyword) {
+  const platformId = detectPlatformFromUrl(lead.url);
+  let markdown = lead.source_markdown || '';
 
-  return links.map(({ url, title }) => ({
-    url,
-    title: title || `${keyword} job`.slice(0, 120),
-    company: lead.company || lead.platform,
-    description: '',
+  if (apiKey?.trim() && lead.url && isCategoryListingUrl(lead.url)) {
+    try {
+      const scraped = await firecrawlScrapeUrl(lead.url, apiKey);
+      markdown = scraped.markdown || markdown;
+    } catch (err) {
+      console.warn(`Listing page scrape failed ${lead.url}:`, err.message);
+    }
+  }
+
+  if (!markdown && lead.description) {
+    markdown = lead.description;
+  }
+
+  return parseJobsFromListingMarkdown(markdown, {
     platform: lead.platform,
-    category: 'job',
-    skills: keyword,
-    country: lead.country || 'United States',
-    _needsScrape: true,
-  }));
+    keyword: keyword || lead.search_keyword || lead.skills || '',
+    searchUrl: lead.url,
+  });
 }
 
 /**
- * Enrich scraped leads: parse descriptions, scrape job pages for full details & contacts.
+ * Enrich scraped leads: expand search pages → individual jobs, scrape each job page for pay & contact.
  */
-export async function enrichScrapedLeads(leads, apiKey, { maxScrapes = 15, maxCategoryExpands = 3 } = {}) {
+export async function enrichScrapedLeads(
+  leads,
+  apiKey,
+  { maxScrapes = 24, maxCategoryExpands = 8 } = {}
+) {
   if (!leads?.length) return [];
 
   let queue = leads.map((l) => ({ ...l }));
   const expanded = [];
   let categoryExpands = 0;
 
-  if (apiKey?.trim()) {
-    const nextQueue = [];
-    for (const lead of queue) {
-      if (
-        lead.url &&
-        isCategoryListingUrl(lead.url) &&
-        categoryExpands < maxCategoryExpands
-      ) {
+  const nextQueue = [];
+  for (const lead of queue) {
+    const keyword = lead.search_keyword || lead.skills || '';
+    const listing =
+      isListingPageLead(lead) || (lead.url && isCategoryListingUrl(lead.url));
+
+    if (listing && categoryExpands < maxCategoryExpands) {
+      let jobs = [];
+
+      if (lead.source_markdown && !lead.url) {
+        jobs = parseJobsFromListingMarkdown(lead.source_markdown, {
+          platform: lead.platform,
+          keyword,
+          searchUrl: '',
+        });
+      }
+
+      if (!jobs.length) {
         try {
-          const jobs = await expandCategoryToJobs(lead, apiKey, lead.skills || '');
-          if (jobs.length) {
-            expanded.push(...jobs);
-            categoryExpands += 1;
-            continue;
-          }
+          jobs = await expandListingToJobs(lead, apiKey, keyword);
         } catch (err) {
-          console.warn(`Category expand failed ${lead.url}:`, err.message);
+          console.warn(`Listing expand failed:`, err.message);
         }
       }
+
+      if (!jobs.length && lead.source_markdown) {
+        jobs = parseJobsFromListingMarkdown(
+          [lead.source_markdown, lead.description].filter(Boolean).join('\n'),
+          { platform: lead.platform, keyword, searchUrl: lead.url }
+        );
+      }
+
+      if (jobs.length) {
+        expanded.push(...jobs);
+        categoryExpands += 1;
+        continue;
+      }
+    }
+
+    if (!isListingPageLead(lead)) {
       nextQueue.push(lead);
     }
-    queue = [...nextQueue, ...expanded];
   }
+  queue = [...nextQueue, ...expanded];
 
   const textOnly = [];
   const toScrape = [];
 
   for (const lead of queue) {
-    const fromSearch = lead.description?.length > 80;
-    if (apiKey?.trim() && lead.url && (lead._needsScrape || shouldScrapeJobUrl(lead.url))) {
-      if (!isCategoryListingUrl(lead.url)) toScrape.push(lead);
-      else textOnly.push(enrichFromText(lead));
-    } else if (fromSearch || lead.description) {
+    if (isListingPageLead(lead)) continue;
+
+    const richText =
+      lead.source_markdown?.length > 80 || lead.description?.length > 80;
+
+    if (apiKey?.trim() && lead.url && shouldScrapeJobUrl(lead.url)) {
+      toScrape.push(lead);
+    } else if (richText) {
       textOnly.push(enrichFromText(lead));
     } else {
       textOnly.push(lead);
@@ -152,10 +224,12 @@ export async function enrichScrapedLeads(leads, apiKey, { maxScrapes = 15, maxCa
     scraped.push(...part);
   }
 
-  const rest = toScrape.slice(scrapeLimit).map(enrichFromText);
+  const rest = scrapeRest;
 
-  return [...textOnly, ...scraped, ...scrapeRest, ...rest].map((l) => {
-    const { _needsScrape, ...clean } = l;
-    return clean;
-  });
+  return [...textOnly, ...scraped, ...rest]
+    .filter((l) => !isListingPageLead(l))
+    .map((l) => {
+      const { _needsScrape, source_markdown, ...clean } = l;
+      return clean;
+    });
 }

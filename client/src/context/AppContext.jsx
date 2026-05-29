@@ -145,6 +145,7 @@ export function AppProvider({ children }) {
     if (!scraperRunning || !status) return;
     if (!status.running) {
       setScraperRunning(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.scraperStatus });
       void queryClient.invalidateQueries({ queryKey: queryKeys.workspace });
       void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     }
@@ -256,9 +257,15 @@ export function AppProvider({ children }) {
       typeof options === 'number' || options === undefined
         ? { maxKeywords: options }
         : options || {};
-    const result = await runScraper(opts);
     setScraperRunning(true);
-    return result;
+    try {
+      const result = await runScraper(opts);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.scraperStatus });
+      return result;
+    } catch (e) {
+      setScraperRunning(false);
+      throw e;
+    }
   };
 
   const approveLeads = async (ids) => {

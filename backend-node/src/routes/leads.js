@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { KEYWORDS } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
+import { scrapeLeadPostingDetails } from '../services/leadPostingScrapeService.js';
 
 const router = Router();
 
@@ -103,6 +104,30 @@ router.post('/leads/:id/restore', requireUser, requireWorkspace, async (req, res
     return;
   }
   res.json(lead);
+});
+
+router.post('/leads/:id/scrape-posting', requireUser, requireWorkspace, async (req, res) => {
+  const id = Number(req.params.id);
+  const lead = await req.db.getLead(id);
+  if (!lead) {
+    res.status(404).json({ detail: 'Lead not found' });
+    return;
+  }
+
+  try {
+    const settings = await req.db.getRuntimeSettings();
+    const apiKey =
+      settings.firecrawl_api_key || process.env.FIRECRAWL_API_KEY || '';
+    const updates = await scrapeLeadPostingDetails(lead, apiKey);
+    const updated = await req.db.updateLead(id, updates);
+    res.json({
+      ok: true,
+      lead: updated,
+      message: 'Job posting scraped — contact, pay, and description updated.',
+    });
+  } catch (e) {
+    res.status(400).json({ detail: e.message || 'Could not scrape posting' });
+  }
 });
 
 export default router;

@@ -4448,6 +4448,8 @@ textarea.input {
   font-weight: 600;
   color: var(--text);
   margin: 0;
+  line-height: 1.35;
+  word-break: break-word;
 }
 
 .lead-card-platform {
@@ -4478,9 +4480,27 @@ textarea.input {
   text-decoration: underline;
 }
 
+.lead-card-phone {
+  color: var(--text2);
+}
+
+.lead-card-website {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.lead-card-website:hover {
+  text-decoration: underline;
+}
+
 .lead-card-pay,
 .lead-card-tech {
   color: var(--text3);
+}
+
+.scrape-review-no-web {
+  color: var(--text3);
+  font-style: italic;
 }
 
 .lead-card-meta-line {
@@ -5574,13 +5594,24 @@ textarea.input {
   margin-bottom: 14px;
 }
 
+.lead-detail-hero-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.lead-detail-headline {
+  line-height: 1.3;
+  word-break: break-word;
+}
+
 .lead-detail-row {
   display: grid;
-  grid-template-columns: 110px 1fr;
-  gap: 8px 12px;
-  padding: 8px 0;
+  grid-template-columns: minmax(96px, 120px) 1fr;
+  gap: 6px 16px;
+  padding: 10px 0;
   border-bottom: 1px solid var(--border);
   font-size: 13px;
+  align-items: start;
 }
 
 .lead-detail-row:last-child {
@@ -5643,6 +5674,12 @@ textarea.input {
 
 .lead-detail-link:hover {
   text-decoration: underline;
+}
+
+.lead-detail-muted {
+  color: var(--text3);
+  font-size: 13px;
+  font-style: italic;
 }
 
 .lead-detail-grid {
@@ -7136,6 +7173,66 @@ textarea.input {
   pointer-events: none;
 }
 
+.scrape-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+  grid-column: 1 / -1;
+}
+
+.scrape-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg2);
+  color: var(--text2);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.scrape-mode-tab.is-active {
+  border-color: var(--accent-soft-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.scrape-location-field {
+  grid-column: 1 / -1;
+  margin-bottom: 12px;
+}
+
+.scrape-location-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+
+.scrape-required {
+  color: #e6b84d;
+}
+
+.scrape-location-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text3);
+}
+
+.scrape-modal-config-maps {
+  grid-template-columns: 1fr;
+}
+
+.scrape-maps-only {
+  margin-bottom: 12px;
+}
+
 .scrape-modal-empty-hint {
   grid-column: 1 / -1;
   margin: 0;
@@ -7151,6 +7248,57 @@ textarea.input {
 .scrape-modal-empty-hint strong {
   color: var(--text2);
   font-weight: 600;
+}
+
+.scrape-modal-empty {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg3);
+}
+
+.scrape-modal-empty > p:first-child {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.scrape-run-summary {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text2);
+}
+
+.scrape-run-summary li {
+  margin-bottom: 4px;
+}
+
+.scrape-modal-empty-tip {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text3);
+}
+
+.scrape-modal-empty-meta {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text3);
+}
+
+.scrape-modal-errors {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text3);
+}
+
+.scrape-modal-errors ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
 }
 
 .scrape-modal-banner {
@@ -7234,13 +7382,6 @@ textarea.input {
   margin: 0 0 12px;
 }
 
-.scrape-modal-empty {
-  color: var(--text2);
-  font-size: 14px;
-  text-align: center;
-  padding: 24px 12px;
-}
-
 .scrape-review-list {
   display: flex;
   flex-direction: column;
@@ -7255,12 +7396,26 @@ textarea.input {
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+.scrape-review-check {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  flex: 1;
+  min-width: 0;
   cursor: pointer;
 }
 
-.scrape-review-row input {
+.scrape-review-check input {
   margin-top: 6px;
   flex-shrink: 0;
+}
+
+.scrape-review-scrape-btn {
+  flex-shrink: 0;
+  align-self: center;
+  white-space: nowrap;
 }
 
 .scrape-review-item {

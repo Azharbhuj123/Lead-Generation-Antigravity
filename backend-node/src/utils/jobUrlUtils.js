@@ -12,7 +12,12 @@ const JOB_PATH_PATTERNS = {
     /\/nx\/jobs\/view\//i,
     /\/ab\/jobs\/[^/]+\/details\//i,
   ],
-  linkedin: [/\/jobs\/view\/\d+/i, /\/jobs\/collections\/[^/]+\/jobs\/\d+/i],
+  linkedin: [
+    /\/jobs\/view\/\d+/i,
+    /\/jobs\/view\/[^/?#]+/i,
+    /currentJobId=\d+/i,
+    /\/jobs\/collections\/[^/]+\/jobs\/\d+/i,
+  ],
   indeed: [/\/viewjob\?/i, /\/rc\/clk\?/i, /\/job\//i],
   weworkremotely: [/\/remote-jobs\/.+\/.+/i, /\/list\/.+-job/i],
   flexjobs: [/\/job\//i, /\/remote-jobs\//i],
@@ -25,7 +30,12 @@ const CATEGORY_PATH_PATTERNS = {
     /\/nx\/search\/jobs/i,
     /\/cat\//i,
   ],
-  linkedin: [/\/jobs\/search/i, /\/jobs\/[^/]+-jobs/i],
+  linkedin: [
+    /\/jobs\/search/i,
+    /\/jobs\/[^/]+-jobs/i,
+    /\/jobs\/[^/]+-jobs-/i,
+    /\/jobs\/collections/i,
+  ],
   indeed: [/\/jobs\?/i, /\/q-/i],
 };
 

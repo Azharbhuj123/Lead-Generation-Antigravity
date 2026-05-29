@@ -10,7 +10,20 @@ import {
   FIRECRAWL_SCRAPE_SOURCES,
   hasFirecrawlSourceSelected,
   keysToSources,
+  GOOGLE_MAPS_SOURCE_KEY,
 } from '../../data/scrapeSources';
+import {
+  formatWebsiteHost,
+  getLeadMapsUrl,
+  getLeadWebsiteUrl,
+  isGoogleMapsLead,
+} from '../../utils/mapsLead';
+import { getJobSkillsDisplay, getLeadEmployer, getLeadHeadline } from '../../utils/jobLead';
+
+const SCRAPE_MODES = [
+  { id: 'jobs', label: 'Remote jobs', icon: 'search' },
+  { id: 'maps', label: 'Google Maps businesses', icon: 'globe' },
+];
 
 export default function ScrapeLeadsModal({
   open,
@@ -25,6 +38,8 @@ export default function ScrapeLeadsModal({
   onApprove,
   onReject,
   onApproveAll,
+  onScrapePosting,
+  scrapePostingLeadId,
 }) {
   const [step, setStep] = useState('keywords');
   const [selected, setSelected] = useState(new Set());
@@ -32,6 +47,11 @@ export default function ScrapeLeadsModal({
   const [customKeyword, setCustomKeyword] = useState('');
   const [reviewSelected, setReviewSelected] = useState(new Set());
   const [approving, setApproving] = useState(false);
+  const [runStartedAt, setRunStartedAt] = useState(null);
+  const [scrapeMode, setScrapeMode] = useState('jobs');
+  const [location, setLocation] = useState('');
+
+  const isMapsMode = scrapeMode === 'maps';
 
   useEffect(() => {
     if (!open) return;
@@ -40,6 +60,9 @@ export default function ScrapeLeadsModal({
     setCustomKeyword('');
     setReviewSelected(new Set());
     setSelectedPlatforms(new Set());
+    setRunStartedAt(null);
+    setScrapeMode('jobs');
+    setLocation('');
   }, [open]);
 
   useEffect(() => {
@@ -56,11 +79,17 @@ export default function ScrapeLeadsModal({
   }, [open, onClose, scraperRunning, approving]);
 
   useEffect(() => {
-    if (!scraperRunning && scrapeStatus?.finished_at && step === 'running') {
-      setStep('review');
-      setReviewSelected(new Set((pendingLeads || []).map((l) => l.id)));
-    }
-  }, [scraperRunning, scrapeStatus, step, pendingLeads]);
+    if (step !== 'running' || !runStartedAt || scraperRunning) return;
+    if (!scrapeStatus?.finished_at) return;
+    if (scrapeStatus.started_at && scrapeStatus.started_at !== runStartedAt) return;
+
+    setStep('review');
+    const leadsForReview =
+      scrapeStatus.last_run_pending_leads?.length > 0
+        ? scrapeStatus.last_run_pending_leads
+        : pendingLeads || [];
+    setReviewSelected(new Set(leadsForReview.map((l) => l.id)));
+  }, [scraperRunning, scrapeStatus, step, pendingLeads, runStartedAt]);
 
   const keywordList = useMemo(() => keywordOptions || [], [keywordOptions]);
 
@@ -69,8 +98,13 @@ export default function ScrapeLeadsModal({
     [selectedPlatforms]
   );
 
-  const needsFirecrawlKey =
-    hasFirecrawlSourceSelected(platformSources) && !hasFirecrawlKey;
+  const mapsSelected = selectedPlatforms.has(GOOGLE_MAPS_SOURCE_KEY);
+
+  const needsFirecrawlKey = isMapsMode
+    ? !hasFirecrawlKey
+    : hasFirecrawlSourceSelected(platformSources) && !hasFirecrawlKey;
+
+  const needsLocation = isMapsMode || mapsSelected;
 
   const toggleKeyword = (kw) => {
     setSelected((prev) => {
@@ -116,15 +150,53 @@ export default function ScrapeLeadsModal({
 
   const handleStart = async () => {
     const keywords = Array.from(selected);
-    const platforms = Array.from(selectedPlatforms);
-    if (!keywords.length || !platforms.length || needsFirecrawlKey) return;
+    const loc = location.trim();
+    if (!keywords.length || needsFirecrawlKey) return;
+
+    let platforms = Array.from(selectedPlatforms);
+    let mode = 'jobs';
+
+    if (isMapsMode) {
+      if (!loc) return;
+      platforms = [GOOGLE_MAPS_SOURCE_KEY];
+      mode = 'maps';
+    } else {
+      if (!platforms.length) return;
+      if (mapsSelected && !loc) return;
+    }
+
     setStep('running');
+    setRunStartedAt(null);
     try {
-      await onStartScrape({ keywords, platforms });
+      const status = await onStartScrape({
+        keywords,
+        platforms,
+        location: needsLocation ? loc : undefined,
+        scrapeMode: mode,
+      });
+      if (status?.started_at) setRunStartedAt(status.started_at);
     } catch {
+      setRunStartedAt(null);
       setStep('keywords');
     }
   };
+
+  const reviewLeads = useMemo(() => {
+    if (scrapeStatus?.last_run_pending_leads?.length) {
+      return scrapeStatus.last_run_pending_leads;
+    }
+    return pendingLeads || [];
+  }, [scrapeStatus?.last_run_pending_leads, pendingLeads]);
+
+  const runSummary = useMemo(() => {
+    if (!scrapeStatus?.finished_at) return null;
+    const raw = scrapeStatus.listings_raw ?? scrapeStatus.listings_seen ?? 0;
+    const matched = scrapeStatus.listings_matched ?? scrapeStatus.listings_seen ?? 0;
+    const saved = scrapeStatus.new_leads ?? 0;
+    const dupes = scrapeStatus.skipped_duplicates ?? 0;
+    const errors = scrapeStatus.last_run_errors || [];
+    return { raw, matched, saved, dupes, errors, message: scrapeStatus.message };
+  }, [scrapeStatus]);
 
   const handleApproveSelected = async () => {
     const ids = Array.from(reviewSelected);
@@ -185,8 +257,16 @@ export default function ScrapeLeadsModal({
 
   if (!open) return null;
 
-  const canStart =
-    selected.size > 0 && selectedPlatforms.size > 0 && !needsFirecrawlKey && !keywordsLoading;
+  const canStart = isMapsMode
+    ? selected.size > 0 &&
+      location.trim().length > 0 &&
+      hasFirecrawlKey &&
+      !keywordsLoading
+    : selected.size > 0 &&
+      selectedPlatforms.size > 0 &&
+      !needsFirecrawlKey &&
+      !(mapsSelected && !location.trim()) &&
+      !keywordsLoading;
 
   return (
     <div
@@ -200,16 +280,21 @@ export default function ScrapeLeadsModal({
         <header className="modal-header scrape-modal-header">
           <div className="scrape-modal-header-copy">
             <h2 id="scrape-modal-title" className="modal-title">
-              {step === 'keywords' && 'Find US remote job leads'}
-              {step === 'running' && 'Scraping…'}
+              {step === 'keywords' &&
+                (isMapsMode ? 'Find local businesses (Google Maps)' : 'Find US remote job leads')}
+              {step === 'running' && (isMapsMode ? 'Scraping Google Maps…' : 'Scraping…')}
               {step === 'review' && 'Review & approve leads'}
             </h2>
             <p className="modal-sub scrape-modal-sub">
               {step === 'keywords' &&
-                'Pick platforms (LinkedIn, Upwork, Indeed, job boards, and more), then keywords. New leads stay pending until you approve them.'}
+                (isMapsMode
+                  ? 'Enter a location and business keywords. Firecrawl pulls Google Maps listings with phone, website, and address when available.'
+                  : 'Pick platforms (LinkedIn, Upwork, Indeed, job boards, and more), then keywords. New leads stay pending until you approve them.')}
               {step === 'running' &&
                 (scrapeStatus?.message ||
-                  'Searching listings and opening job pages for descriptions, pay, tech stack, and contact details. This may take a few minutes.')}
+                  (isMapsMode
+                    ? 'Searching Google Maps and opening business pages for contact details and websites. This may take a few minutes.'
+                    : 'Expanding search pages into individual jobs, then opening each posting for pay, budget, tech stack, and contact details. This may take several minutes.'))}
               {step === 'review' &&
                 'Approve leads to add them to your pipeline, or reject to move them to deleted (removed after 24 hours).'}
             </p>
@@ -227,7 +312,43 @@ export default function ScrapeLeadsModal({
 
         <div className="modal-body scrape-modal-body">
           {step === 'keywords' && (
-            <div className="scrape-modal-config">
+            <>
+              <div className="scrape-mode-tabs" role="tablist" aria-label="Scrape type">
+                {SCRAPE_MODES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={scrapeMode === m.id}
+                    className={`scrape-mode-tab${scrapeMode === m.id ? ' is-active' : ''}`}
+                    onClick={() => setScrapeMode(m.id)}
+                  >
+                    <Icon name={m.icon} size={15} />
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              {(isMapsMode || mapsSelected) && (
+                <div className="scrape-location-field">
+                  <label className="scrape-location-label" htmlFor="scrape-location">
+                    Location <span className="scrape-required">*</span>
+                  </label>
+                  <input
+                    id="scrape-location"
+                    className="input"
+                    placeholder="e.g. Austin TX, Miami FL, Manhattan NY"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                  />
+                  <p className="scrape-location-hint">
+                    City, metro, or region used in Google Maps search.
+                  </p>
+                </div>
+              )}
+
+            <div className={`scrape-modal-config${isMapsMode ? ' scrape-modal-config-maps' : ''}`}>
+              {!isMapsMode && (
               <section className="scrape-config-col scrape-config-platforms">
                 <div className="scrape-section-head">
                   <div className="scrape-section-title-row">
@@ -339,11 +460,37 @@ export default function ScrapeLeadsModal({
                   </div>
                 </div>
               </section>
+              )}
+
+              {isMapsMode && (
+                <div
+                  className={`scrape-source-group scrape-source-firecrawl scrape-maps-only${
+                    !hasFirecrawlKey ? ' is-locked' : ''
+                  }`}
+                >
+                  <div className="scrape-group-head">
+                    <span className="scrape-group-label">Firecrawl · Google Maps</span>
+                    {hasFirecrawlKey ? (
+                      <span className="scrape-status-pill scrape-status-ok">Key saved</span>
+                    ) : (
+                      <span className="scrape-status-pill scrape-status-warn">Key required</span>
+                    )}
+                  </div>
+                  {!hasFirecrawlKey && (
+                    <p className="scrape-group-hint" role="status">
+                      Add your Firecrawl API key in Settings → Scraper. Google Maps business
+                      scraping requires it.
+                    </p>
+                  )}
+                </div>
+              )}
 
               <section className="scrape-config-col scrape-config-keywords">
                 <div className="scrape-section-head">
                   <div className="scrape-section-title-row">
-                    <h3 className="scrape-section-label">Keywords</h3>
+                    <h3 className="scrape-section-label">
+                      {isMapsMode ? 'Business keywords' : 'Keywords'}
+                    </h3>
                     <span
                       className={`scrape-section-count${
                         selected.size === 0 ? ' is-empty' : ''
@@ -399,13 +546,17 @@ export default function ScrapeLeadsModal({
                     </div>
                     <div className="scrape-custom-keyword">
                       <label className="scrape-custom-keyword-label" htmlFor="scrape-custom-kw">
-                        Custom keyword
+                        {isMapsMode ? 'Custom business type' : 'Custom keyword'}
                       </label>
                       <div className="scrape-custom-keyword-row">
                         <input
                           id="scrape-custom-kw"
                           className="input"
-                          placeholder="Add custom keyword…"
+                          placeholder={
+                            isMapsMode
+                              ? 'e.g. HVAC contractor, law firm…'
+                              : 'Add custom keyword…'
+                          }
                           value={customKeyword}
                           onChange={(e) => setCustomKeyword(e.target.value)}
                           onKeyDown={(e) => {
@@ -429,26 +580,38 @@ export default function ScrapeLeadsModal({
               </section>
 
               {!keywordsLoading &&
-                selectedPlatforms.size === 0 &&
-                selected.size === 0 && (
+                selected.size === 0 &&
+                (isMapsMode ? !location.trim() : selectedPlatforms.size === 0) && (
                   <p className="scrape-modal-empty-hint" role="status">
-                    Nothing selected yet — choose platforms and keywords, or tap{' '}
-                    <strong>US remote preset</strong>.
+                    {isMapsMode
+                      ? 'Add a location and at least one business keyword (e.g. plumber, dental clinic).'
+                      : (
+                        <>
+                          Nothing selected yet — choose platforms and keywords, or tap{' '}
+                          <strong>US remote preset</strong>.
+                        </>
+                        )}
                   </p>
                 )}
 
               {needsFirecrawlKey && (
                 <p className="scrape-modal-banner scrape-modal-firecrawl-warn" role="alert">
                   <Icon name="alert-circle" size={16} />
-                  Deselect Firecrawl platforms or add your API key in Settings to start scraping.
+                  {isMapsMode
+                    ? 'Add your Firecrawl API key in Settings to scrape Google Maps businesses.'
+                    : 'Deselect Firecrawl platforms or add your API key in Settings to start scraping.'}
                 </p>
               )}
             </div>
+            </>
           )}
 
           {step === 'running' && (
             <div className="scrape-modal-running">
-              <Spinner size="lg" label="Scraping job boards" />
+              <Spinner
+                size="lg"
+                label={isMapsMode ? 'Scraping Google Maps' : 'Scraping job boards'}
+              />
               {scrapeStatus?.last_error && (
                 <p className="scrape-modal-error">{scrapeStatus.last_error}</p>
               )}
@@ -460,29 +623,98 @@ export default function ScrapeLeadsModal({
               {scrapeStatus?.last_error && (
                 <p className="scrape-modal-error">{scrapeStatus.last_error}</p>
               )}
-              {!pendingLeads?.length ? (
-                <p className="scrape-modal-empty">
-                  No new pending leads from this run. They may already exist in your pipeline or
-                  were filtered out.
-                </p>
+              {!reviewLeads?.length ? (
+                <div className="scrape-modal-empty">
+                  <p>
+                    {runSummary?.saved === 0
+                      ? 'No new leads were saved from this run.'
+                      : 'No leads to show for this run.'}
+                  </p>
+                  {runSummary && (
+                    <ul className="scrape-run-summary">
+                      <li>
+                        <strong>{runSummary.raw}</strong> listing
+                        {runSummary.raw === 1 ? '' : 's'} fetched
+                      </li>
+                      <li>
+                        <strong>{runSummary.matched}</strong> matched your keywords
+                      </li>
+                      <li>
+                        <strong>{runSummary.saved}</strong> new lead
+                        {runSummary.saved === 1 ? '' : 's'} saved
+                      </li>
+                      {runSummary.dupes > 0 && (
+                        <li>
+                          <strong>{runSummary.dupes}</strong> skipped as duplicates (already in
+                          your pipeline)
+                        </li>
+                      )}
+                    </ul>
+                  )}
+                  {runSummary?.raw === 0 && (
+                    <p className="scrape-modal-empty-tip">
+                      Try different platforms or keywords, and confirm your Firecrawl key is saved
+                      in Settings if using LinkedIn, Upwork, or Indeed.
+                    </p>
+                  )}
+                  {runSummary?.raw > 0 && runSummary.matched === 0 && (
+                    <p className="scrape-modal-empty-tip">
+                      Listings were found but none matched your keywords. Try broader terms or use
+                      the <strong>All</strong> button for keywords.
+                    </p>
+                  )}
+                  {runSummary?.matched > 0 && runSummary.saved === 0 && (
+                    <p className="scrape-modal-empty-tip">
+                      Matches were found but all were already in your pipeline. Check the Pending
+                      tab for existing scraped leads.
+                    </p>
+                  )}
+                  {runSummary?.errors?.length > 0 && (
+                    <div className="scrape-modal-errors">
+                      <p>Platform notes:</p>
+                      <ul>
+                        {runSummary.errors.map((err, i) => (
+                          <li key={i}>{err}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {runSummary?.message && (
+                    <p className="scrape-modal-empty-meta">{runSummary.message}</p>
+                  )}
+                </div>
               ) : (
                 <div className="scrape-review-list">
-                  {pendingLeads.map((lead) => (
-                    <label key={lead.id} className="scrape-review-row">
+                  {reviewLeads.map((lead) => {
+                    const postingBusy = scrapePostingLeadId === lead.id;
+                    const canEnrich =
+                      hasFirecrawlKey &&
+                      lead.url &&
+                      !isGoogleMapsLead(lead) &&
+                      onScrapePosting;
+                    return (
+                    <div key={lead.id} className="scrape-review-row">
+                      <label className="scrape-review-check">
                       <input
                         type="checkbox"
                         checked={reviewSelected.has(lead.id)}
                         onChange={() => toggleReview(lead.id)}
+                        disabled={Boolean(scrapePostingLeadId)}
                       />
                       <div className="scrape-review-item">
                         <div className="scrape-review-top">
-                          <strong>{lead.title || lead.name}</strong>
+                          <strong>{getLeadHeadline(lead)}</strong>
                           {lead.platform && (
                             <span className="lead-card-platform">{lead.platform}</span>
                           )}
                         </div>
                         <p className="scrape-review-meta">
-                          {[lead.company, lead.country].filter(Boolean).join(' · ')}
+                          {[
+                            getLeadEmployer(lead) || lead.company,
+                            lead.country,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
                           {lead.pay_range && <span> · {lead.pay_range}</span>}
                           {lead.job_duration && <span> · {lead.job_duration}</span>}
                           {lead.ai_score > 0 && (
@@ -495,8 +727,26 @@ export default function ScrapeLeadsModal({
                             <span> · {formatValue(lead.budget_value)}</span>
                           )}
                         </p>
-                        {(lead.contact_email || lead.tech_stack) && (
+                        {(lead.contact_email ||
+                          lead.contact_phone ||
+                          getLeadWebsiteUrl(lead) ||
+                          getLeadMapsUrl(lead) ||
+                          lead.tech_stack) && (
                           <p className="scrape-review-contact">
+                            {lead.contact_phone && <span>{lead.contact_phone}</span>}
+                            {getLeadWebsiteUrl(lead) && (
+                              <a
+                                href={getLeadWebsiteUrl(lead)}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {formatWebsiteHost(getLeadWebsiteUrl(lead))}
+                              </a>
+                            )}
+                            {isGoogleMapsLead(lead) && !getLeadWebsiteUrl(lead) && (
+                              <span className="scrape-review-no-web">No website</span>
+                            )}
                             {lead.contact_email && (
                               <a
                                 href={`mailto:${lead.contact_email}`}
@@ -505,9 +755,19 @@ export default function ScrapeLeadsModal({
                                 {lead.contact_email}
                               </a>
                             )}
-                            {lead.tech_stack && (
+                            {getLeadMapsUrl(lead) && (
+                              <a
+                                href={getLeadMapsUrl(lead)}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                Maps
+                              </a>
+                            )}
+                            {!isGoogleMapsLead(lead) && getJobSkillsDisplay(lead) && (
                               <span className="scrape-review-tech">
-                                {toPlainTextPreview(lead.tech_stack, 72)}
+                                {toPlainTextPreview(getJobSkillsDisplay(lead).value, 72)}
                               </span>
                             )}
                           </p>
@@ -529,8 +789,27 @@ export default function ScrapeLeadsModal({
                           </a>
                         )}
                       </div>
-                    </label>
-                  ))}
+                      </label>
+                      {canEnrich && (
+                        <button
+                          type="button"
+                          className="btn btn-sm scrape-review-scrape-btn"
+                          disabled={Boolean(scrapePostingLeadId)}
+                          onClick={() => onScrapePosting(lead)}
+                        >
+                          {postingBusy ? (
+                            <Spinner size="sm" />
+                          ) : (
+                            <>
+                              <Icon name="globe" size={14} />
+                              Scrape posting
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  );
+                  })}
                 </div>
               )}
             </>
@@ -551,11 +830,13 @@ export default function ScrapeLeadsModal({
                 title={
                   needsFirecrawlKey
                     ? 'Add Firecrawl API key in Settings'
-                    : !selectedPlatforms.size
-                      ? 'Select at least one platform'
-                      : !selected.size
-                        ? 'Select at least one keyword'
-                        : undefined
+                    : isMapsMode && !location.trim()
+                      ? 'Enter a location'
+                      : !isMapsMode && !selectedPlatforms.size
+                        ? 'Select at least one platform'
+                        : !selected.size
+                          ? 'Select at least one keyword'
+                          : undefined
                 }
               >
                 <Icon name="globe" size={16} />
@@ -571,9 +852,9 @@ export default function ScrapeLeadsModal({
           {step === 'review' && (
             <>
               <button type="button" className="btn" onClick={onClose} disabled={approving}>
-                {pendingLeads?.length ? 'Review later' : 'Close'}
+                {reviewLeads?.length ? 'Review later' : 'Close'}
               </button>
-              {pendingLeads?.length > 0 && (
+              {reviewLeads?.length > 0 && (
                 <>
                   <button
                     type="button"

@@ -41,9 +41,14 @@ async function buildStatus(workspaceId, db, message) {
     message: msg,
     new_leads: result?.new_leads || 0,
     listings_seen: result?.listings_seen || 0,
+    listings_raw: result?.listings_raw || 0,
+    listings_matched: result?.listings_matched || 0,
+    skipped_duplicates: result?.skipped_duplicates || 0,
     keywords_used: result?.keywords_used || 0,
     pending_leads: pending,
     pending_lead_ids: pending.map((l) => l.id),
+    last_run_pending_leads: result?.pending_leads || [],
+    last_run_errors: result?.errors || [],
     last_error: state.lastError,
     started_at: state.startedAt,
     finished_at: state.finishedAt,
@@ -60,6 +65,8 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
   const body = req.body || {};
   const kwList = body.keywords;
   const platforms = body.platforms;
+  const location = body.location;
+  const scrapeMode = body.scrape_mode;
   let maxKeywords = body.max_keywords;
   if (!kwList && maxKeywords == null) {
     maxKeywords = await req.db.getSettingInt('scrape_ui_max_keywords', SCRAPE_UI_MAX_KEYWORDS);
@@ -71,9 +78,12 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
   state.startedAt = new Date().toISOString();
   state.finishedAt = null;
 
-  const msg = kwList
-    ? `Scraper started — ${kwList.length} keyword(s). Results will appear as pending.`
-    : `Scraper started — searching ${maxKeywords <= 0 ? 'all' : maxKeywords} keywords.`;
+  const msg =
+    scrapeMode === 'maps' || scrapeMode === 'google_maps'
+      ? `Google Maps scrape started — ${kwList?.length || 0} keyword(s) near ${location || 'your location'}.`
+      : kwList
+        ? `Scraper started — ${kwList.length} keyword(s). Results will appear as pending.`
+        : `Scraper started — searching ${maxKeywords <= 0 ? 'all' : maxKeywords} keywords.`;
 
   res.json(await buildStatus(req.workspaceId, req.db, msg));
 
@@ -87,7 +97,12 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
         keywords: kwList,
         maxKeywords,
         settings,
-        platforms,
+        platforms:
+          scrapeMode === 'maps' || scrapeMode === 'google_maps'
+            ? ['google_maps']
+            : platforms,
+        location,
+        scrapeMode,
       });
       state.lastResult = result;
       await req.db.finishScrapeRun(runRow.id, {

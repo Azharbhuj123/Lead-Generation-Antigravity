@@ -4,7 +4,13 @@ import {
 } from '../data/firecrawlPlatforms.js';
 
 import { externalFetch } from '../utils/externalFetch.js';
-import { isCategoryListingUrl } from '../utils/jobUrlUtils.js';
+import { isCategoryListingUrl, isJobDetailUrl } from '../utils/jobUrlUtils.js';
+import { isSearchListingTitle } from '../utils/jobListingExtract.js';
+import {
+  companyFromJobUrl,
+  isPlatformName,
+  parseTitleAndCompany,
+} from '../utils/jobLeadParse.js';
 import { enrichScrapedLeads } from './jobEnrichmentService.js';
 
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
@@ -19,9 +25,10 @@ function normalizeSearchItems(data) {
 
 function mapItemToLead(item, keyword, platformName) {
   const url = item.url || item.link || item.sourceURL || '';
-  const title =
+  const rawTitle =
     item.title ||
     item.metadata?.title ||
+    item.metadata?.ogTitle ||
     (typeof item.markdown === 'string'
       ? item.markdown.split('\n').find((l) => l.trim())?.slice(0, 120)
       : '') ||
@@ -29,24 +36,50 @@ function mapItemToLead(item, keyword, platformName) {
   const description =
     item.description ||
     item.metadata?.description ||
+    item.metadata?.ogDescription ||
     (typeof item.markdown === 'string' ? item.markdown.slice(0, 4000) : '');
 
-  if (!url && !title) return null;
+  if (!url && !rawTitle) return null;
 
   const finalUrl =
     url ||
     `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs USA`)}`;
 
+  const parsed = parseTitleAndCompany(String(rawTitle).trim());
+  let company =
+    companyFromJobUrl(finalUrl, platformName) ||
+    item.metadata?.company ||
+    parsed.company ||
+    '';
+  const metaSite = item.metadata?.siteName || item.metadata?.ogSiteName || '';
+  if (!company && metaSite && !isPlatformName(metaSite, platformName)) {
+    company = metaSite;
+  }
+  if (isPlatformName(company, platformName)) company = '';
+
+  const jobTitle = parsed.jobTitle || String(rawTitle).trim();
+  const listing =
+    isCategoryListingUrl(finalUrl) ||
+    isSearchListingTitle(jobTitle) ||
+    isSearchListingTitle(rawTitle);
+  const markdown =
+    typeof item.markdown === 'string' ? item.markdown : '';
+
   return {
     url: finalUrl,
-    title: String(title).trim().slice(0, 200),
-    company: item.metadata?.siteName || item.metadata?.ogSiteName || platformName,
+    title: jobTitle.slice(0, 200),
+    name: jobTitle.slice(0, 200),
+    company: company.slice(0, 120),
     description: String(description).trim(),
     platform: platformName,
-    category: isCategoryListingUrl(finalUrl) ? 'listing' : 'job',
-    skills: keyword,
+    category: listing ? 'listing' : 'job',
+    skills: '',
+    search_keyword: keyword,
     country: 'United States',
-    _needsScrape: Boolean(url && !isCategoryListingUrl(url)),
+    source_markdown: markdown.slice(0, 12000),
+    _needsScrape: Boolean(
+      url && !listing && (isJobDetailUrl(finalUrl) || markdown.length < 200)
+    ),
   };
 }
 
@@ -102,7 +135,7 @@ export async function searchFirecrawlJobs(
   keywords,
   apiKey,
   platformIds,
-  { limitPerQuery = 8, maxTotal = 48, enrich = true, maxScrapes = 15 } = {}
+  { limitPerQuery = 10, maxTotal = 56, enrich = true, maxScrapes = 24 } = {}
 ) {
   if (!apiKey?.trim()) return [];
 
@@ -140,8 +173,11 @@ export async function searchFirecrawlJobs(
   let leads = dedupeLeads(results.flat(), maxTotal);
 
   if (enrich && apiKey?.trim() && leads.length) {
-    leads = await enrichScrapedLeads(leads, apiKey, { maxScrapes, maxCategoryExpands: 2 });
-    leads = dedupeLeads(leads, maxTotal + 24);
+    leads = await enrichScrapedLeads(leads, apiKey, {
+      maxScrapes,
+      maxCategoryExpands: 8,
+    });
+    leads = dedupeLeads(leads, maxTotal + 32);
   }
 
   return leads.map(({ _needsScrape, ...rest }) => rest);

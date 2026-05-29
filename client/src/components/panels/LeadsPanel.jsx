@@ -14,7 +14,8 @@ import LeadFormModal from '../leads/LeadFormModal';
 import LeadsStatsBar from '../leads/LeadsStatsBar';
 import ScrapeLeadsModal from '../leads/ScrapeLeadsModal';
 import { useApp } from '../../context/AppContext';
-import { fetchScrapeKeywords } from '../../services/api';
+import { fetchScrapeKeywords, scrapeLeadPosting } from '../../services/api';
+import { isGoogleMapsLead } from '../../utils/mapsLead';
 import {
   deletedPurgeHint,
   REVIEW_APPROVED,
@@ -95,6 +96,7 @@ export default function LeadsPanel() {
   const [aiScoring, setAiScoring] = useState(false);
   const [toast, setToast] = useState(null);
   const [scrapeFinishedHandled, setScrapeFinishedHandled] = useState(false);
+  const [scrapePostingLeadId, setScrapePostingLeadId] = useState(null);
 
   const { approved, pending, deleted } = useMemo(
     () => splitLeadsByReview(state.leads),
@@ -125,8 +127,12 @@ export default function LeadsPanel() {
 
   const pendingForModal = useMemo(() => {
     if (scrapePendingPreview.length) return scrapePendingPreview;
+    if (scrapeStatus?.last_run_pending_leads?.length) {
+      return scrapeStatus.last_run_pending_leads;
+    }
+    if (scrapeStatus?.pending_leads?.length) return scrapeStatus.pending_leads;
     return pending;
-  }, [scrapePendingPreview, pending]);
+  }, [scrapePendingPreview, scrapeStatus, pending]);
 
   const hasActiveFilters =
     search.trim() !== '' ||
@@ -178,8 +184,13 @@ export default function LeadsPanel() {
       showToast('error', scrapeStatus.last_error, 'Scrape failed');
       return;
     }
+    const runLeads =
+      scrapeStatus.last_run_pending_leads?.length > 0
+        ? scrapeStatus.last_run_pending_leads
+        : scrapeStatus.pending_leads || [];
+
     if (scrapeStatus.new_leads > 0) {
-      setScrapePendingPreview(scrapeStatus.pending_leads || []);
+      setScrapePendingPreview(runLeads);
       setActiveReviewTab(REVIEW_PENDING);
       showToast(
         'success',
@@ -187,6 +198,7 @@ export default function LeadsPanel() {
         'Scrape complete'
       );
     } else if (scrapeStatus.finished_at) {
+      setScrapePendingPreview([]);
       showToast(
         'info',
         scrapeStatus.message || 'No new leads found this run.',
@@ -414,10 +426,44 @@ export default function LeadsPanel() {
     openScrapeModal();
   };
 
-  const handleStartScrape = async ({ keywords, platforms }) => {
+  const handleScrapePosting = async (lead) => {
+    if (!lead?.id || !lead?.url) {
+      showToast('warning', 'This lead needs a job posting URL before it can be scraped.');
+      return;
+    }
+    if (!hasFirecrawlKey) {
+      showToast('error', 'Add your Firecrawl API key in Settings → Scraper.');
+      return;
+    }
+    if (isGoogleMapsLead(lead)) {
+      showToast('warning', 'Scrape posting is for job boards, not Google Maps businesses.');
+      return;
+    }
+
+    setScrapePostingLeadId(lead.id);
+    try {
+      const updated = await scrapeLeadPosting(lead.id);
+      setViewLead((current) => (current?.id === updated.id ? updated : current));
+      setScrapePendingPreview((prev) =>
+        prev.map((l) => (l.id === updated.id ? updated : l))
+      );
+      await refreshLeads();
+      showToast(
+        'success',
+        'Job page scraped — pay, duration, skills, and contact fields were updated.',
+        'Posting enriched'
+      );
+    } catch (e) {
+      showToast('error', e.message || 'Could not scrape this posting.');
+    } finally {
+      setScrapePostingLeadId(null);
+    }
+  };
+
+  const handleStartScrape = async ({ keywords, platforms, location, scrapeMode }) => {
     setScrapeFinishedHandled(false);
     try {
-      return await triggerScraper({ keywords, platforms });
+      return await triggerScraper({ keywords, platforms, location, scrapeMode });
     } catch (e) {
       showToast('error', e.message || 'Could not start scraper.');
       throw e;
@@ -911,6 +957,14 @@ export default function LeadsPanel() {
               ? (lead) => handleRestore(lead)
               : undefined
           }
+          canScrapePosting={
+            hasFirecrawlKey &&
+            Boolean(viewLead.url) &&
+            !isGoogleMapsLead(viewLead) &&
+            viewLead.review_status !== REVIEW_DELETED
+          }
+          scrapePostingBusy={scrapePostingLeadId === viewLead.id}
+          onScrapePosting={handleScrapePosting}
         />
       )}
 
@@ -929,6 +983,9 @@ export default function LeadsPanel() {
         onApprove={handleApproveMany}
         onReject={handleRejectMany}
         onApproveAll={() => handleApproveMany(pendingForModal.map((l) => l.id))}
+        hasFirecrawlKey={hasFirecrawlKey}
+        onScrapePosting={handleScrapePosting}
+        scrapePostingLeadId={scrapePostingLeadId}
       />
 
       <ConfirmDialog

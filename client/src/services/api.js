@@ -41,11 +41,19 @@ export async function fetchScrapeKeywords() {
   return data.keywords ?? [];
 }
 
-export async function runScraper({ keywords, platforms, maxKeywords } = {}) {
+export async function runScraper({
+  keywords,
+  platforms,
+  maxKeywords,
+  location,
+  scrapeMode,
+} = {}) {
   if (keywords?.length) {
     return apiV1.post('/scrape/run', {
       keywords,
       ...(platforms?.length ? { platforms } : {}),
+      ...(location ? { location } : {}),
+      ...(scrapeMode ? { scrape_mode: scrapeMode } : {}),
     });
   }
   const params =
@@ -61,6 +69,11 @@ export async function approveLeads(ids) {
 
 export async function restoreLead(id) {
   return apiV1.post(`/leads/${id}/restore`);
+}
+
+export async function scrapeLeadPosting(id) {
+  const data = await apiV1.post(`/leads/${id}/scrape-posting`);
+  return data.lead;
 }
 
 export async function getScraperStatus() {

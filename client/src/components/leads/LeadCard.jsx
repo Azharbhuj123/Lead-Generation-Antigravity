@@ -4,15 +4,18 @@ import IconButton from '../ui/IconButton';
 import CustomCheckbox from '../ui/CustomCheckbox';
 import { formatValue, getStageBadgeClass } from '../../utils/helpers';
 import { toPlainTextPreview } from '../../utils/plainText';
-
-function leadInitials(name) {
-  if (!name) return '?';
-  const parts = name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
+import {
+  formatWebsiteHost,
+  getLeadWebsiteUrl,
+  isGoogleMapsLead,
+} from '../../utils/mapsLead';
+import {
+  getJobSkillsDisplay,
+  getLeadEmployer,
+  getLeadHeadline,
+  getLeadSubtitle,
+  leadInitialsFromHeadline,
+} from '../../utils/jobLead';
 
 function scoreClass(score) {
   if (score >= 80) return 'score-high';
@@ -104,6 +107,8 @@ export default function LeadCard({
 
   const isDeleted = reviewMode === 'deleted';
   const isPending = reviewMode === 'pending';
+  const headline = getLeadHeadline(lead);
+  const skillsLine = !isGoogleMapsLead(lead) ? getJobSkillsDisplay(lead) : null;
 
   const actions = (
     <LeadCardActions
@@ -140,21 +145,43 @@ export default function LeadCard({
         onClick={onView}
         aria-label={`View ${lead.name}`}
       >
-        {leadInitials(lead.name)}
+        {leadInitialsFromHeadline(headline)}
       </button>
 
       <button type="button" className="lead-card-body" onClick={onView}>
         <div className="lead-card-top">
-          <h3 className="lead-card-name">{lead.name}</h3>
+          <h3 className="lead-card-name">{headline}</h3>
           {lead.platform && (
             <span className="lead-card-platform">{lead.platform}</span>
           )}
         </div>
         <p className="lead-card-meta-line">
-          {[lead.role, lead.company].filter(Boolean).join(' · ') || 'No role set'}
+          {isGoogleMapsLead(lead)
+            ? [lead.category, lead.country].filter(Boolean).join(' · ') ||
+              getLeadEmployer(lead) ||
+              'Local business'
+            : getLeadSubtitle(lead) || 'No details'}
         </p>
-        {(lead.contact_email || lead.pay_range || lead.tech_stack) && (
+        {(lead.contact_email ||
+          lead.contact_phone ||
+          lead.pay_range ||
+          skillsLine ||
+          getLeadWebsiteUrl(lead)) && (
           <p className="lead-card-contact-line">
+            {lead.contact_phone && (
+              <span className="lead-card-phone">{lead.contact_phone}</span>
+            )}
+            {getLeadWebsiteUrl(lead) && (
+              <a
+                href={getLeadWebsiteUrl(lead)}
+                target="_blank"
+                rel="noreferrer"
+                className="lead-card-website"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {formatWebsiteHost(getLeadWebsiteUrl(lead))}
+              </a>
+            )}
             {lead.contact_email && (
               <a
                 href={`mailto:${lead.contact_email}`}
@@ -167,14 +194,16 @@ export default function LeadCard({
             {lead.pay_range && (
               <span className="lead-card-pay">{lead.pay_range}</span>
             )}
-            {lead.tech_stack && (
-              <span className="lead-card-tech">{toPlainTextPreview(lead.tech_stack, 48)}</span>
+            {skillsLine && (
+              <span className="lead-card-tech">
+                {toPlainTextPreview(skillsLine.value, 48)}
+              </span>
             )}
           </p>
         )}
-        {(lead.notes || lead.description) && (
+        {lead.description && (
           <p className="lead-card-snippet">
-            {toPlainTextPreview(lead.notes || lead.description, 100)}
+            {toPlainTextPreview(lead.description, 100)}
           </p>
         )}
       </button>
@@ -186,7 +215,9 @@ export default function LeadCard({
             AI {lead.ai_score}
           </span>
         )}
-        <span className="lead-card-value">{formatValue(lead.value)}</span>
+        {Number(lead.value) > 0 && (
+          <span className="lead-card-value">{formatValue(lead.value)}</span>
+        )}
       </div>
 
       {isDeleted ? (

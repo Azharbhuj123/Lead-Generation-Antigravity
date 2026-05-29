@@ -179,8 +179,23 @@ export function mergeParsedIntoLead(lead, parsed) {
   if (parsed.job_duration) notesParts.push(`Duration: ${parsed.job_duration}`);
   if (parsed.tech_stack) notesParts.push(`Tech: ${parsed.tech_stack}`);
 
-  const contactBlock = notesParts.length ? `${notesParts.join('\n')}\n\n` : '';
-  const baseNotes = lead.notes || lead.description?.slice(0, 600) || '';
+  const isMaps = lead.platform === 'Google Maps';
+  const keepNotes =
+    lead.notes &&
+    !String(lead.notes).startsWith('Google Maps:') &&
+    !/^Duration:/m.test(lead.notes);
+  const notes = notesParts.length
+    ? notesParts.join('\n').slice(0, 2000)
+    : isMaps
+      ? lead.notes || ''
+      : keepNotes
+        ? String(lead.notes).slice(0, 2000)
+        : '';
+
+  const company =
+    parsed.contact_name && parsed.contact_name !== lead.title
+      ? parsed.contact_name
+      : lead.company || '';
 
   return {
     ...lead,
@@ -189,11 +204,11 @@ export function mergeParsedIntoLead(lead, parsed) {
     contact_name: parsed.contact_name || lead.contact_name || '',
     pay_range: parsed.pay_range || lead.pay_range || '',
     job_duration: parsed.job_duration || lead.job_duration || '',
-    tech_stack: parsed.tech_stack || lead.tech_stack || lead.skills || '',
+    tech_stack: parsed.tech_stack || lead.tech_stack || '',
     skills: parsed.tech_stack || lead.skills || '',
     budget_value: parsed.budget_value || lead.budget_value || 0,
     description: parsed.description || lead.description || '',
-    company: parsed.contact_name || lead.company || '',
-    notes: `${contactBlock}${baseNotes}`.trim().slice(0, 2000),
+    company,
+    notes,
   };
 }
