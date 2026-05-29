@@ -1,10 +1,5 @@
-import path from 'path';
-import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const backendEnv = path.resolve(__dirname, '../../backend/.env');
-dotenv.config({ path: backendEnv });
 dotenv.config();
 
 export const APP_VERSION = process.env.APP_VERSION || '3.0.0';
@@ -18,9 +13,6 @@ export const CORS_ORIGINS = (process.env.CORS_ORIGINS || 'http://localhost:5173,
   .map((s) => s.trim())
   .filter(Boolean);
 export const SCRAPE_UI_MAX_KEYWORDS = Number(process.env.SCRAPE_UI_MAX_KEYWORDS || '5');
-export const PYTHON_BIN =
-  process.env.PYTHON_BIN ||
-  path.resolve(__dirname, '../../backend/venv/Scripts/python.exe');
 
 export const KEYWORDS = [
   'AI automation', 'workflow automation', 'ERP development', 'CRM automation',
@@ -34,7 +26,7 @@ export function validateDatabaseUrl(url = process.env.DATABASE_URL) {
   const value = (url || '').trim();
   if (!value) {
     throw new Error(
-      'DATABASE_URL is not set in backend/.env. Copy your Neon PostgreSQL URI into backend/.env'
+      'DATABASE_URL is not set. Add it to backend-node/.env (or environment variables).'
     );
   }
   const lower = value.toLowerCase();

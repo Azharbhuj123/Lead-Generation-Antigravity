@@ -1,15 +1,19 @@
 # Growth OS — Node.js API
 
-Express backend on port **8002** using the **same PostgreSQL** (`DATABASE_URL` in `backend/.env`) as the Python FastAPI server on port **8001**.
+Express backend on port **8002** using its own code and config from `backend-node/` only.
 
 ## Setup
 
 ```powershell
 cd backend-node
 npm install
+copy .env.example .env
 ```
 
-Ensure `backend/.env` has a valid `DATABASE_URL` and `JWT_SECRET` (same values Python uses).
+Edit `backend-node/.env` and set:
+- `DATABASE_URL` (Neon/PostgreSQL URI)
+- `JWT_SECRET`
+- optional AI keys (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`)
 
 ## Run
 
@@ -21,10 +25,14 @@ npm run dev:backend:node
 npm run dev
 ```
 
-## Scrape & AI
+## Features
 
-Heavy jobs run via the Python bridge (`backend/src/cli/node_bridge.py`) so scraper and AI logic stay in one place. Requires `backend/venv` with Python dependencies installed (`npm run install:backend`).
+- Auth + workspaces
+- Leads CRUD + review states
+- Scrape (RemoteOK, Remotive, Arbeitnow, Jobicy) in pure Node
+- AI actions in pure Node (Anthropic/OpenAI/Google)
 
-## Frontend
+## Frontend switching
 
-In the app: **Settings → API backend** to switch between Python and Node. The page reloads and points API calls at `localhost:8001` or `localhost:8002`.
+In app: **Settings → API backend** to switch Python/Node.  
+Node endpoint: `http://localhost:8002/api`

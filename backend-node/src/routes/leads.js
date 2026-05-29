@@ -1,30 +1,28 @@
 import { Router } from 'express';
 import { KEYWORDS } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
+import { openTenantDb } from '../db/database.js';
+import { aiConfigured } from '../data/settingsCatalog.js';
 
 const router = Router();
 
 router.get('/health', async (_req, res) => {
+  let aiReady = false;
   try {
-    const { callPythonBridge } = await import('../services/pythonBridge.js');
-    const bridge = await callPythonBridge({ action: 'health' }, { timeoutMs: 30000 });
-    res.json({
-      status: 'ok',
-      backend: 'node',
-      version: bridge.version,
-      scraper_ready: bridge.scraper_ready,
-      scraper_hint: bridge.scraper_hint,
-      ai_ready: bridge.ai_ready,
-    });
-  } catch (e) {
-    res.json({
-      status: 'ok',
-      backend: 'node',
-      scraper_ready: false,
-      scraper_hint: e.message,
-      ai_ready: false,
-    });
+    const db = await openTenantDb(1);
+    const settings = await db.getRuntimeSettings();
+    const provider = settings.ai_provider || 'anthropic';
+    aiReady = aiConfigured(settings, provider);
+  } catch {
+    aiReady = false;
   }
+  res.json({
+    status: 'ok',
+    backend: 'node',
+    scraper_ready: true,
+    scraper_hint: null,
+    ai_ready: aiReady,
+  });
 });
 
 router.get('/leads', requireUser, requireWorkspace, async (req, res) => {

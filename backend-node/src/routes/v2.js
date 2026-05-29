@@ -2,8 +2,8 @@ import { Router } from 'express';
 import { APP_VERSION } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
 import { buildDashboard } from '../services/dashboard.js';
-import { callPythonBridge } from '../services/pythonBridge.js';
 import { aiConfigured } from '../data/settingsCatalog.js';
+import { runAiActionNative } from '../services/aiService.js';
 
 const router = Router();
 
@@ -96,17 +96,35 @@ router.post('/ai/run', requireUser, requireWorkspace, async (req, res) => {
     return;
   }
   try {
-    const result = await callPythonBridge({
-      action: 'ai',
-      workspace_id: req.workspaceId,
-      payload: req.body,
+    const workspace = await req.db.getWorkspaceSnapshot();
+    const result = await runAiActionNative({
+      action: req.body?.action,
+      payload: req.body?.payload || {},
+      workspace,
+      settings,
+      provider: req.body?.provider,
+      model: req.body?.model,
     });
-    const { ok, error, ...rest } = result;
-    if (!ok) {
-      res.status(502).json({ detail: error });
+    if (req.body?.action === 'content_ideas' && result.type === 'json') {
+      const created = await req.db.addContentIdeasBatch(result.content, 'ai');
+      res.json({
+        action: req.body?.action,
+        type: 'json',
+        content: created,
+        persisted: true,
+        provider: result.provider,
+        model: result.model,
+      });
       return;
     }
-    res.json(rest);
+    res.json({
+      action: req.body?.action,
+      type: result.type,
+      content: result.content,
+      persisted: false,
+      provider: result.provider,
+      model: result.model,
+    });
   } catch (e) {
     res.status(502).json({ detail: e.message });
   }

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { SCRAPE_UI_MAX_KEYWORDS } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
-import { callPythonBridge } from '../services/pythonBridge.js';
+import { runScrapeWorkflow } from '../services/scrapeService.js';
 
 const router = Router();
 
@@ -76,14 +76,12 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
 
   res.json(await buildStatus(req.workspaceId, req.db, msg));
 
-  callPythonBridge({
-    action: 'scrape',
-    workspace_id: req.workspaceId,
+  runScrapeWorkflow(req.db, {
     keywords: kwList,
-    max_keywords: maxKeywords,
+    maxKeywords,
   })
-    .then((data) => {
-      state.lastResult = data.result;
+    .then((result) => {
+      state.lastResult = result;
     })
     .catch((e) => {
       state.lastError = e.message;
