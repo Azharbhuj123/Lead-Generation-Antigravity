@@ -469,6 +469,7 @@ export function AppProvider({ children }) {
     saveWeeklyNote,
     runAi,
     aiModal,
+    setAiModalState: setAiModal,
     closeAiModal,
     settings,
     settingsLoading,

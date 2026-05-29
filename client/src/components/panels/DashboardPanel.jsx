@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import SprintWeekList from '../SprintWeekList';
 import AlertBanner from '../ui/AlertBanner';
 import EmptyState from '../ui/EmptyState';
@@ -7,6 +7,10 @@ import PageHeader from '../ui/PageHeader';
 import { DashboardPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
+import {
+  useDailyBriefMutation,
+  useDashboardPage,
+} from '../../hooks/useDashboard';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 import { formatTimestamp, formatTodayDate, formatValue } from '../../utils/helpers';
 
@@ -56,21 +60,31 @@ function MetricTile({ icon, label, value, sub, tone }) {
 }
 
 export default function DashboardPanel() {
+  const { setActiveTab, setAiModalState } = useApp();
   const {
-    dashboard,
+    hero,
+    metrics,
+    priorities,
     pipelineStages,
     recentActivity,
     buildPlan,
-    runAi,
-    setActiveTab,
-    workspaceLoading,
-    workspaceError,
     hotLeadCount,
+    maxStageCount,
     agents,
     aiProvider,
     aiModel,
     aiReady,
-  } = useApp();
+    isLoading,
+    isFetching,
+    error,
+    refetchAll,
+  } = useDashboardPage();
+
+  const dailyBrief = useDailyBriefMutation({
+    aiProvider,
+    aiModel,
+    onModalUpdate: setAiModalState,
+  });
 
   const activeAgentMeta = useMemo(
     () => (agents || []).find((a) => a.id === aiProvider),
@@ -89,25 +103,8 @@ export default function DashboardPanel() {
         ? 'OpenAI'
         : 'Anthropic');
 
-  const [briefLoading, setBriefLoading] = useState(false);
-
-  const hero = dashboard?.hero;
-  const metrics = dashboard?.metrics ?? [];
-  const priorities = dashboard?.priorities ?? [];
-  const maxStageCount = useMemo(
-    () => dashboard?.maxStageCount ?? Math.max(1, ...pipelineStages.map((s) => s.count)),
-    [dashboard, pipelineStages]
-  );
-
-  const aiDailyBrief = async () => {
-    setBriefLoading(true);
-    try {
-      await runAi('daily_brief');
-    } catch {
-      /* error shown in AI response modal */
-    } finally {
-      setBriefLoading(false);
-    }
+  const aiDailyBrief = () => {
+    dailyBrief.mutate();
   };
 
   return (
@@ -130,31 +127,45 @@ export default function DashboardPanel() {
             </button>
             <button
               type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => refetchAll()}
+              disabled={isFetching}
+              aria-busy={isFetching}
+            >
+              {isFetching ? (
+                <Spinner size="sm" />
+              ) : (
+                <Icon name="refresh-cw" size={14} />
+              )}
+              {isFetching ? 'Refreshing…' : 'Refresh'}
+            </button>
+            <button
+              type="button"
               className="btn btn-ai"
               onClick={aiDailyBrief}
-              disabled={briefLoading}
+              disabled={dailyBrief.isPending}
             >
-              {briefLoading ? (
+              {dailyBrief.isPending ? (
                 <Spinner size="sm" />
               ) : (
                 <Icon name="sparkles" size={16} />
               )}
-              {briefLoading ? 'Generating…' : 'AI daily brief'}
+              {dailyBrief.isPending ? 'Generating…' : 'AI daily brief'}
             </button>
           </>
         }
       />
 
       <div className="content dashboard-content">
-        {workspaceError && (
+        {error && (
           <AlertBanner
             type="error"
-            title="Could not load workspace"
-            message={workspaceError}
+            title="Could not load dashboard"
+            message={error}
           />
         )}
 
-        {workspaceLoading ? (
+        {isLoading ? (
           <DashboardPageSkeleton />
         ) : (
           <>
@@ -185,7 +196,6 @@ export default function DashboardPanel() {
                   type="button"
                   className="btn btn-ai"
                   onClick={() => setActiveTab('leads')}
-                  disabled={workspaceLoading}
                 >
                   <Icon name="globe" size={16} />
                   Fetch leads
@@ -243,9 +253,9 @@ export default function DashboardPanel() {
                   type="button"
                   className="btn btn-ai btn-sm"
                   onClick={aiDailyBrief}
-                  disabled={briefLoading}
+                  disabled={dailyBrief.isPending}
                 >
-                  {briefLoading ? 'Generating…' : 'Generate'}
+                  {dailyBrief.isPending ? 'Generating…' : 'Generate'}
                 </button>
               </div>
             </section>
