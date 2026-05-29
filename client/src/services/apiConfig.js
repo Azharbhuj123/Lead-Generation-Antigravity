@@ -7,13 +7,13 @@ export const BACKENDS = {
     id: 'python',
     label: 'Python (FastAPI)',
     port: 8001,
-    description: 'Full scraper stack, default backend',
+    description: 'Legacy Python API (port 8001)',
   },
   node: {
     id: 'node',
     label: 'Node.js (Express)',
     port: 8002,
-    description: 'Faster API responses; scrape & AI via Python bridge',
+    description: 'Default — scrape, AI, templates, Firecrawl (port 8002)',
   },
 };
 
@@ -22,7 +22,7 @@ export function getBackendType() {
   if (stored === 'python' || stored === 'node') return stored;
   const env = import.meta.env.VITE_BACKEND_TYPE;
   if (env === 'python' || env === 'node') return env;
-  return 'python';
+  return 'node';
 }
 
 export function setBackendType(type) {
@@ -36,7 +36,7 @@ export function getApiBaseUrl() {
     return import.meta.env.VITE_API_URL.replace(/\/$/, '');
   }
   const type = getBackendType();
-  const port = BACKENDS[type]?.port ?? 8001;
+  const port = BACKENDS[type]?.port ?? 8002;
   return `http://localhost:${port}/api`;
 }
 

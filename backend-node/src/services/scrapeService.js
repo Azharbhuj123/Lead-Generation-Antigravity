@@ -141,21 +141,22 @@ export async function runScrapeWorkflow(db, { keywords, maxKeywords, settings } 
 
   const sources = parseScrapeSources(settings?.scrape_sources);
   const scrapeTasks = [];
+  const errors = [];
+
   if (sources.remoteok) scrapeTasks.push(scrapeRemoteOk());
   if (sources.remotive) scrapeTasks.push(scrapeRemotive());
   if (sources.arbeitnow) scrapeTasks.push(scrapeArbeitnow());
   if (sources.jobicy) scrapeTasks.push(scrapeJobicy());
-  if (sources.google_jobs) {
-    const fcKey = String(settings?.firecrawl_api_key || process.env.FIRECRAWL_API_KEY || '').trim();
-    if (fcKey) {
-      scrapeTasks.push(searchGoogleJobs(terms, fcKey));
-    }
+  const fcKey = String(settings?.firecrawl_api_key || process.env.FIRECRAWL_API_KEY || '').trim();
+  if (sources.google_jobs && fcKey) {
+    scrapeTasks.push(searchGoogleJobs(terms, fcKey, { limit: 20 }));
+  } else if (sources.google_jobs && !fcKey) {
+    errors.push('Google Jobs (Firecrawl) skipped — add FIRECRAWL_API_KEY in Settings or .env');
   }
 
   const jobs = await Promise.allSettled(scrapeTasks.length ? scrapeTasks : [Promise.resolve([])]);
 
   const all = [];
-  const errors = [];
   for (const j of jobs) {
     if (j.status === 'fulfilled') all.push(...j.value);
     else errors.push(j.reason?.message || 'Unknown scrape error');

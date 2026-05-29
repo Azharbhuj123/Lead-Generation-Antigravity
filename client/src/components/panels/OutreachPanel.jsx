@@ -57,6 +57,24 @@ function channelIcon(channel) {
   return 'mail';
 }
 
+function LogStatusSelect({ value, onChange, id }) {
+  return (
+    <select
+      id={id}
+      className="outreach-log-status-select"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Update outreach status"
+    >
+      {LOG_STATUSES.map((s) => (
+        <option key={s.value} value={s.value}>
+          {s.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function OutreachCardHeader({ icon, title, hint, action }) {
   return (
     <div className="outreach-card-head">
@@ -440,6 +458,8 @@ export default function OutreachPanel() {
               state.outreach.length > 0 ? (
                 <div className="outreach-log-filter">
                   <CustomSelect
+                    size="sm"
+                    className="outreach-log-filter-select"
                     value={logFilter}
                     onChange={setLogFilter}
                     options={LOG_FILTER_OPTIONS}
@@ -452,38 +472,49 @@ export default function OutreachPanel() {
             <ul className="outreach-log-list">
               {filteredLog.map((o) => (
                 <li key={o.id} className="outreach-log-item">
-                  <span
-                    className="outreach-log-channel"
-                    aria-hidden="true"
-                  >
-                    <Icon name={channelIcon(o.channel)} size={16} />
-                  </span>
-                  <div className="outreach-log-body">
-                    <div className="outreach-log-title">{o.name}</div>
-                    <div className="outreach-log-meta">
-                      <span>{o.channel}</span>
-                      {o.note && (
-                        <>
-                          <span className="outreach-log-sep">·</span>
-                          <span>{o.note}</span>
-                        </>
-                      )}
+                  <div className="outreach-log-row">
+                    <span className="outreach-log-channel" aria-hidden="true">
+                      <Icon name={channelIcon(o.channel)} size={16} />
+                    </span>
+                    <div className="outreach-log-body">
+                      <div className="outreach-log-title">{o.name}</div>
+                      <div className="outreach-log-meta">
+                        <span className="outreach-log-channel-label">{o.channel}</span>
+                        {o.note ? (
+                          <>
+                            <span className="outreach-log-sep">·</span>
+                            <span className="outreach-log-note">{o.note}</span>
+                          </>
+                        ) : null}
+                      </div>
+                      <time className="outreach-log-time" dateTime={new Date(o.ts).toISOString()}>
+                        {formatTimestamp(o.ts)}
+                      </time>
                     </div>
-                    <time className="outreach-log-time">
-                      {formatTimestamp(o.ts)}
-                    </time>
+                    <div className="outreach-log-row-actions">
+                      <span className="outreach-log-status-badge">
+                        <Badge variant={getStatusBadgeClass(o.status).replace('badge-', '')}>
+                          {o.status}
+                        </Badge>
+                      </span>
+                      <IconButton
+                        icon="trash"
+                        label={`Remove outreach to ${o.name}`}
+                        variant="btn-danger"
+                        onClick={() => setDeleteId(o.id)}
+                      />
+                    </div>
                   </div>
-                  <CustomSelect
-                    value={o.status}
-                    onChange={(v) => patchOutreach(o.id, { status: v })}
-                    options={LOG_STATUSES}
-                  />
-                  <IconButton
-                    icon="trash"
-                    label={`Remove outreach to ${o.name}`}
-                    variant="btn-danger"
-                    onClick={() => setDeleteId(o.id)}
-                  />
+                  <div className="outreach-log-status-row">
+                    <label className="outreach-log-status-label" htmlFor={`outreach-status-${o.id}`}>
+                      Status
+                    </label>
+                    <LogStatusSelect
+                      id={`outreach-status-${o.id}`}
+                      value={o.status}
+                      onChange={(v) => patchOutreach(o.id, { status: v })}
+                    />
+                  </div>
                 </li>
               ))}
             </ul>

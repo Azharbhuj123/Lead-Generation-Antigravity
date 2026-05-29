@@ -1,6 +1,7 @@
 import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import { getPool, withClient } from './pool.js';
+import { ensureTenantSchema } from './schema.js';
 
 const ADVISORY_LOCK_KEY = 91524001;
 const TENANT_TABLES = [
@@ -64,6 +65,7 @@ export async function bootstrapTenancySchema() {
       await client.query(`
         CREATE INDEX IF NOT EXISTS idx_workspace_members_user ON workspace_members(user_id)
       `);
+      await ensureTenantSchema((text, params) => client.query(text, params));
       for (const table of TENANT_TABLES) {
         await client.query(
           `ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS workspace_id INTEGER`
@@ -81,14 +83,6 @@ export async function bootstrapTenancySchema() {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_workspace_url
         ON leads(workspace_id, url)
         WHERE url IS NOT NULL AND url <> ''
-      `);
-      await client.query(`
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_kpi_metrics_workspace_key
-        ON kpi_metrics(workspace_id, key)
-      `);
-      await client.query(`
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_workspace_key
-        ON app_settings(workspace_id, key)
       `);
       schemaReady = true;
     } finally {

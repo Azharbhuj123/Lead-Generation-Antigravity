@@ -2283,7 +2283,12 @@ textarea.input {
 }
 
 .outreach-log-filter {
-  min-width: 160px;
+  width: 100%;
+  max-width: 200px;
+}
+
+.outreach-log-filter-select {
+  width: 100%;
 }
 
 .outreach-log-list {
@@ -2292,17 +2297,24 @@ textarea.input {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .outreach-log-item {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
   padding: 12px 14px;
   background: var(--bg3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+.outreach-log-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .outreach-log-channel {
@@ -2319,28 +2331,38 @@ textarea.input {
 }
 
 .outreach-log-body {
-  flex: 1;
   min-width: 0;
 }
 
 .outreach-log-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--text);
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 .outreach-log-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: var(--text2);
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.outreach-log-channel-label {
+  font-weight: 500;
+}
+
+.outreach-log-note {
+  word-break: break-word;
 }
 
 .outreach-log-sep {
-  margin: 0 4px;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .outreach-log-time {
@@ -2348,7 +2370,72 @@ textarea.input {
   font-size: 10px;
   font-family: var(--mono);
   color: var(--text3);
-  margin-top: 4px;
+  margin-top: 6px;
+}
+
+.outreach-log-row-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.outreach-log-status-badge {
+  white-space: nowrap;
+}
+
+.outreach-log-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.outreach-log-status-label {
+  font-size: 11px;
+  color: var(--text3);
+  flex-shrink: 0;
+  min-width: 48px;
+}
+
+.outreach-log-status-select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 32px 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  cursor: pointer;
+}
+
+.outreach-log-status-select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.outreach-new-tmpl {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.outreach-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
 }
 
 .outreach-tmpl-grid {
@@ -2431,6 +2518,17 @@ textarea.input {
   }
 }
 
+@media (max-width: 768px) {
+  .outreach-topbar .page-header-actions {
+    width: 100%;
+  }
+
+  .outreach-topbar .page-header-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 @media (max-width: 600px) {
   .outreach-stats {
     grid-template-columns: 1fr;
@@ -2440,17 +2538,47 @@ textarea.input {
     grid-template-columns: 1fr;
   }
 
-  .outreach-log-item {
-    flex-wrap: wrap;
+  .outreach-card-head {
+    flex-direction: column;
+    align-items: stretch;
   }
 
   .outreach-log-filter {
+    max-width: none;
     width: 100%;
-    min-width: 0;
   }
 
-  .outreach-card-head {
+  .outreach-log-row {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'icon body'
+      'actions actions';
+  }
+
+  .outreach-log-channel {
+    grid-area: icon;
+  }
+
+  .outreach-log-body {
+    grid-area: body;
+  }
+
+  .outreach-log-row-actions {
+    grid-area: actions;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding-top: 4px;
+  }
+
+  .outreach-tmpl-actions {
     flex-direction: column;
+  }
+
+  .outreach-tmpl-actions .btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 
