@@ -5,6 +5,7 @@ import { LeadsPageSkeleton } from '../ui/PageSkeleton';
 import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import CustomSelect from '../ui/CustomSelect';
+import CustomCheckbox from '../ui/CustomCheckbox';
 import Icon from '../ui/Icon';
 import ConfirmDialog from '../leads/ConfirmDialog';
 import LeadCard from '../leads/LeadCard';
@@ -28,7 +29,6 @@ import {
   leadToForm,
 } from '../../utils/leadForm';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
-import { parseScrapeSources, sourcesToSelectedKeys } from '../../data/scrapeSources';
 import { isSettingConfigured } from '../../utils/settingsSecrets';
 
 const LEADS_META = TAB_PAGE_META.leads;
@@ -63,11 +63,6 @@ export default function LeadsPanel() {
     integrations,
   } = useApp();
 
-  const defaultScrapePlatforms = useMemo(() => {
-    const raw = settings?.scrape_sources?.value;
-    return sourcesToSelectedKeys(parseScrapeSources(raw));
-  }, [settings]);
-
   const hasFirecrawlKey = useMemo(
     () =>
       Boolean(integrations?.firecrawl) ||
@@ -86,6 +81,9 @@ export default function LeadsPanel() {
   const [createForm, setCreateForm] = useState({ ...EMPTY_LEAD_FORM });
   const [editForm, setEditForm] = useState({ ...EMPTY_LEAD_FORM });
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [bulkDeleteIds, setBulkDeleteIds] = useState(null);
+  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState('All');
@@ -316,17 +314,75 @@ export default function LeadsPanel() {
   };
 
   const handleApproveMany = async (ids) => {
-    await approveLeads(ids);
-    setScrapePendingPreview((prev) =>
-      prev.filter((l) => !ids.includes(l.id))
-    );
+    const unique = [...new Set(ids)].filter(Boolean);
+    if (!unique.length) return;
+    await approveLeads(unique);
+    setScrapePendingPreview((prev) => prev.filter((l) => !unique.includes(l.id)));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      unique.forEach((id) => next.delete(id));
+      return next;
+    });
   };
 
   const handleRejectMany = async (ids) => {
-    await removeLeads(ids);
-    setScrapePendingPreview((prev) =>
-      prev.filter((l) => !ids.includes(l.id))
-    );
+    const unique = [...new Set(ids)].filter(Boolean);
+    if (!unique.length) return;
+    await removeLeads(unique);
+    setScrapePendingPreview((prev) => prev.filter((l) => !unique.includes(l.id)));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      unique.forEach((id) => next.delete(id));
+      return next;
+    });
+  };
+
+  const handleRestoreMany = async (ids) => {
+    const unique = [...new Set(ids)].filter(Boolean);
+    if (!unique.length) return;
+    await Promise.all(unique.map((id) => restoreLead(id)));
+    setSelectedIds(new Set());
+    if (activeReviewTab === REVIEW_DELETED) {
+      setActiveReviewTab(REVIEW_APPROVED);
+    }
+  };
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [activeReviewTab]);
+
+  const toggleLeadSelected = (id, checked) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const selectAllVisible = () => {
+    setSelectedIds(new Set(leads.map((l) => l.id)));
+  };
+
+  const clearSelection = () => setSelectedIds(new Set());
+
+  const selectedCount = selectedIds.size;
+  const allVisibleSelected =
+    leads.length > 0 && leads.every((l) => selectedIds.has(l.id));
+  const someVisibleSelected = leads.some((l) => selectedIds.has(l.id));
+
+  const runBulkAction = async (fn, successMsg) => {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    setBulkBusy(true);
+    try {
+      await fn(ids);
+      showToast('success', successMsg.replace('{n}', String(ids.length)));
+    } catch (e) {
+      showToast('error', e.message || 'Bulk action failed.');
+    } finally {
+      setBulkBusy(false);
+    }
   };
 
   const openScrapeModal = async () => {
@@ -482,6 +538,9 @@ export default function LeadsPanel() {
             key={l.id}
             lead={l}
             reviewMode={activeReviewTab}
+            selectable
+            selected={selectedIds.has(l.id)}
+            onSelectChange={(checked) => toggleLeadSelected(l.id, checked)}
             deletedHint={
               activeReviewTab === REVIEW_DELETED
                 ? deletedPurgeHint(l)
@@ -698,24 +757,111 @@ export default function LeadsPanel() {
               </div>
 
               <div className="leads-list-header">
-                <h2 className="card-title leads-list-title">
-                  {activeReviewTab === REVIEW_APPROVED && 'Approved pipeline'}
-                  {activeReviewTab === REVIEW_PENDING && 'Pending review'}
-                  {activeReviewTab === REVIEW_DELETED && 'Deleted'}
-                  <span className="leads-count-badge">{leads.length}</span>
-                </h2>
+                <div className="leads-list-header-main">
+                  {leads.length > 0 && (
+                    <CustomCheckbox
+                      className="leads-select-all"
+                      checked={allVisibleSelected}
+                      indeterminate={someVisibleSelected && !allVisibleSelected}
+                      onChange={(checked) =>
+                        checked ? selectAllVisible() : clearSelection()
+                      }
+                      aria-label="Select all visible leads"
+                    >
+                      Select
+                    </CustomCheckbox>
+                  )}
+                  <h2 className="card-title leads-list-title">
+                    {activeReviewTab === REVIEW_APPROVED && 'Approved pipeline'}
+                    {activeReviewTab === REVIEW_PENDING && 'Pending review'}
+                    {activeReviewTab === REVIEW_DELETED && 'Deleted'}
+                    <span className="leads-count-badge">{leads.length}</span>
+                  </h2>
+                </div>
                 {activeReviewTab === REVIEW_PENDING && pending.length > 0 && (
                   <button
                     type="button"
-                    className="btn btn-sm btn-accent"
+                    className="btn btn-sm"
+                    disabled={bulkBusy}
                     onClick={() =>
-                      handleApproveMany(pending.map((l) => l.id))
+                      runBulkAction(
+                        () => handleApproveMany(pending.map((l) => l.id)),
+                        '{n} lead(s) approved'
+                      )
                     }
                   >
-                    Approve all pending
+                    Approve all in tab
                   </button>
                 )}
               </div>
+
+              {selectedCount > 0 && (
+                <div className="leads-bulk-bar" role="status" aria-live="polite">
+                  <span className="leads-bulk-count">
+                    <strong>{selectedCount}</strong> selected
+                  </span>
+                  <div className="leads-bulk-actions">
+                    {activeReviewTab === REVIEW_PENDING && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-accent"
+                          disabled={bulkBusy}
+                          onClick={() =>
+                            runBulkAction(
+                              (ids) => handleApproveMany(ids),
+                              '{n} lead(s) approved'
+                            )
+                          }
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger"
+                          disabled={bulkBusy}
+                          onClick={() => setBulkDeleteIds([...selectedIds])}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                    {activeReviewTab === REVIEW_APPROVED && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        disabled={bulkBusy}
+                        onClick={() => setBulkDeleteIds([...selectedIds])}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {activeReviewTab === REVIEW_DELETED && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-accent"
+                        disabled={bulkBusy}
+                        onClick={() =>
+                          runBulkAction(
+                            (ids) => handleRestoreMany(ids),
+                            '{n} lead(s) restored'
+                          )
+                        }
+                      >
+                        Restore
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={bulkBusy}
+                      onClick={clearSelection}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {renderListContent()}
             </section>
@@ -778,7 +924,6 @@ export default function LeadsPanel() {
         scraperRunning={scraperRunning}
         scrapeStatus={scrapeStatus}
         pendingLeads={pendingForModal}
-        defaultPlatformKeys={defaultScrapePlatforms}
         hasFirecrawlKey={hasFirecrawlKey}
         onStartScrape={handleStartScrape}
         onApprove={handleApproveMany}
@@ -798,6 +943,28 @@ export default function LeadsPanel() {
         danger
         onConfirm={() => deleteTarget && handleDelete(deleteTarget)}
         onCancel={() => setDeleteTarget(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(bulkDeleteIds?.length)}
+        title={`Delete ${bulkDeleteIds?.length || 0} lead(s)?`}
+        message="Selected leads will move to Deleted and be permanently removed after 24 hours."
+        confirmLabel={`Delete ${bulkDeleteIds?.length || 0}`}
+        danger
+        onConfirm={async () => {
+          const ids = bulkDeleteIds || [];
+          setBulkDeleteIds(null);
+          setBulkBusy(true);
+          try {
+            await handleRejectMany(ids);
+            showToast('success', `${ids.length} lead(s) moved to Deleted.`);
+          } catch (e) {
+            showToast('error', e.message || 'Failed to delete leads.');
+          } finally {
+            setBulkBusy(false);
+          }
+        }}
+        onCancel={() => setBulkDeleteIds(null)}
       />
     </div>
   );

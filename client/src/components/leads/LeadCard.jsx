@@ -1,6 +1,7 @@
 import Badge from '../Badge';
 import Icon from '../ui/Icon';
 import IconButton from '../ui/IconButton';
+import CustomCheckbox from '../ui/CustomCheckbox';
 import { formatValue, getStageBadgeClass } from '../../utils/helpers';
 import { toPlainTextPreview } from '../../utils/plainText';
 
@@ -95,6 +96,9 @@ export default function LeadCard({
   onRestore,
   deletedHint,
   reviewMode,
+  selectable = false,
+  selected = false,
+  onSelectChange,
 }) {
   const badgeVariant = getStageBadgeClass(lead.stage).replace('badge-', '');
 
@@ -117,8 +121,19 @@ export default function LeadCard({
 
   return (
     <article
-      className={`lead-card ${isDeleted ? 'lead-card--deleted' : ''}`}
+      className={`lead-card ${isDeleted ? 'lead-card--deleted' : ''}${
+        selected ? ' lead-card--selected' : ''
+      }`}
     >
+      {selectable && (
+        <CustomCheckbox
+          className="lead-card-select"
+          checked={selected}
+          onChange={(checked) => onSelectChange?.(checked)}
+          aria-label={`Select ${lead.name}`}
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
       <button
         type="button"
         className="lead-card-avatar"

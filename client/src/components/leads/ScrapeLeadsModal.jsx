@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../ui/Icon';
 import Spinner from '../ui/Spinner';
+import CustomCheckbox from '../ui/CustomCheckbox';
 import { formatValue } from '../../utils/helpers';
 import { toPlainTextPreview } from '../../utils/plainText';
 import {
@@ -19,7 +20,6 @@ export default function ScrapeLeadsModal({
   scraperRunning,
   scrapeStatus,
   pendingLeads,
-  defaultPlatformKeys,
   hasFirecrawlKey,
   onStartScrape,
   onApprove,
@@ -39,14 +39,8 @@ export default function ScrapeLeadsModal({
     setSelected(new Set());
     setCustomKeyword('');
     setReviewSelected(new Set());
-    const preset =
-      defaultPlatformKeys?.length > 0
-        ? defaultPlatformKeys
-        : ALL_SCRAPE_SOURCES.filter((s) => s.key !== 'arbeitnow' && s.key !== 'flexjobs').map(
-            (s) => s.key
-          );
-    setSelectedPlatforms(new Set(preset));
-  }, [open, defaultPlatformKeys]);
+    setSelectedPlatforms(new Set());
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -69,12 +63,6 @@ export default function ScrapeLeadsModal({
   }, [scraperRunning, scrapeStatus, step, pendingLeads]);
 
   const keywordList = useMemo(() => keywordOptions || [], [keywordOptions]);
-
-  useEffect(() => {
-    if (!open || selected.size > 0 || !keywordList.length) return;
-    const preset = keywordList.slice(0, Math.min(5, keywordList.length));
-    setSelected(new Set(preset));
-  }, [open, keywordList, selected.size]);
 
   const platformSources = useMemo(
     () => keysToSources(Array.from(selectedPlatforms)),
@@ -244,8 +232,14 @@ export default function ScrapeLeadsModal({
                 <div className="scrape-section-head">
                   <div className="scrape-section-title-row">
                     <h3 className="scrape-section-label">Platforms</h3>
-                    <span className="scrape-section-count">
-                      {selectedPlatforms.size} selected
+                    <span
+                      className={`scrape-section-count${
+                        selectedPlatforms.size === 0 ? ' is-empty' : ''
+                      }`}
+                    >
+                      {selectedPlatforms.size === 0
+                        ? 'None selected'
+                        : `${selectedPlatforms.size} selected`}
                     </span>
                   </div>
                   <div className="scrape-section-toolbar">
@@ -275,20 +269,20 @@ export default function ScrapeLeadsModal({
                   </div>
                   <div className="scrape-chip-scroll">
                     <div className="scrape-chip-grid">
-                      {API_SCRAPE_SOURCES.map((src) => (
-                        <label
-                          key={src.key}
-                          className="scrape-chip"
-                          title={src.description}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedPlatforms.has(src.key)}
+                      {API_SCRAPE_SOURCES.map((src) => {
+                        const checked = selectedPlatforms.has(src.key);
+                        return (
+                          <CustomCheckbox
+                            key={src.key}
+                            className={`scrape-chip${checked ? ' is-on' : ''}`}
+                            checked={checked}
                             onChange={() => togglePlatform(src.key)}
-                          />
-                          <span>{src.label}</span>
-                        </label>
-                      ))}
+                            title={src.description}
+                          >
+                            {src.label}
+                          </CustomCheckbox>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -321,27 +315,24 @@ export default function ScrapeLeadsModal({
                         const checked = selectedPlatforms.has(src.key);
                         const locked = !hasFirecrawlKey;
                         return (
-                          <label
+                          <CustomCheckbox
                             key={src.key}
                             className={`scrape-chip scrape-chip-firecrawl${
                               checked ? ' is-on' : ''
                             }${locked ? ' is-disabled' : ''}`}
+                            checked={checked}
+                            disabled={locked}
+                            onChange={() =>
+                              togglePlatform(src.key, { requiresFirecrawl: true })
+                            }
                             title={
                               locked
                                 ? `${src.description} — add Firecrawl key in Settings`
                                 : src.description
                             }
                           >
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              disabled={locked}
-                              onChange={() =>
-                                togglePlatform(src.key, { requiresFirecrawl: true })
-                              }
-                            />
-                            <span>{src.label}</span>
-                          </label>
+                            {src.label}
+                          </CustomCheckbox>
                         );
                       })}
                     </div>
@@ -353,7 +344,15 @@ export default function ScrapeLeadsModal({
                 <div className="scrape-section-head">
                   <div className="scrape-section-title-row">
                     <h3 className="scrape-section-label">Keywords</h3>
-                    <span className="scrape-section-count">{selected.size} selected</span>
+                    <span
+                      className={`scrape-section-count${
+                        selected.size === 0 ? ' is-empty' : ''
+                      }`}
+                    >
+                      {selected.size === 0
+                        ? 'None selected'
+                        : `${selected.size} selected`}
+                    </span>
                   </div>
                   <div className="scrape-section-toolbar">
                     <button
@@ -383,16 +382,19 @@ export default function ScrapeLeadsModal({
                   <>
                     <div className="scrape-chip-scroll scrape-chip-scroll-keywords">
                       <div className="scrape-chip-grid">
-                        {keywordList.map((kw) => (
-                          <label key={kw} className="scrape-chip">
-                            <input
-                              type="checkbox"
-                              checked={selected.has(kw)}
+                        {keywordList.map((kw) => {
+                          const checked = selected.has(kw);
+                          return (
+                            <CustomCheckbox
+                              key={kw}
+                              className={`scrape-chip${checked ? ' is-on' : ''}`}
+                              checked={checked}
                               onChange={() => toggleKeyword(kw)}
-                            />
-                            <span>{kw}</span>
-                          </label>
-                        ))}
+                            >
+                              {kw}
+                            </CustomCheckbox>
+                          );
+                        })}
                       </div>
                     </div>
                     <div className="scrape-custom-keyword">
@@ -425,6 +427,15 @@ export default function ScrapeLeadsModal({
                   </>
                 )}
               </section>
+
+              {!keywordsLoading &&
+                selectedPlatforms.size === 0 &&
+                selected.size === 0 && (
+                  <p className="scrape-modal-empty-hint" role="status">
+                    Nothing selected yet — choose platforms and keywords, or tap{' '}
+                    <strong>US remote preset</strong>.
+                  </p>
+                )}
 
               {needsFirecrawlKey && (
                 <p className="scrape-modal-banner scrape-modal-firecrawl-warn" role="alert">
