@@ -124,6 +124,8 @@ export default function ContentPanel() {
     state,
     addContentIdea,
     removeContentIdeaById,
+    saveContentDraft,
+    removeContentDraft,
     runAi,
     leadsLoading,
   } = useApp();
@@ -141,6 +143,9 @@ export default function ContentPanel() {
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
+  const [lastGenerated, setLastGenerated] = useState('');
+
+  const drafts = state.contentDrafts ?? [];
 
   const allIdeas = useMemo(
     () =>
@@ -196,12 +201,15 @@ export default function ContentPanel() {
   const generateContent = async (t, f, ton) => {
     setContentAiLoading(true);
     try {
-      await runAi('content_generate', {
+      const result = await runAi('content_generate', {
         topic: t,
         format: f,
         tone: ton,
       });
-      showToast('success', 'Content ready', 'Copy from the modal or tweak before publishing.');
+      if (typeof result.content === 'string') {
+        setLastGenerated(result.content);
+      }
+      showToast('success', 'Content ready', 'Copy from the modal or save to history.');
     } catch (e) {
       showToast('error', 'Generation failed', e.message || 'Check backend AI config.');
     } finally {
@@ -526,6 +534,60 @@ export default function ContentPanel() {
                 {state.customContent.length === 1 ? '' : 's'} saved — shown in
                 the bank with a remove option.
               </p>
+            )}
+          </section>
+
+          <section className="card content-card">
+            <ContentCardHeader
+              icon="file-text"
+              title="Content history"
+              hint="Saved drafts from AI generation"
+            />
+            {lastGenerated && (
+              <div className="content-draft-actions mb-8">
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={async () => {
+                    await saveContentDraft({
+                      topic,
+                      format,
+                      tone,
+                      body: lastGenerated,
+                    });
+                    showToast('success', 'Saved', 'Draft added to history.');
+                  }}
+                >
+                  Save latest AI output
+                </button>
+              </div>
+            )}
+            {drafts.length ? (
+              <ul className="content-draft-list">
+                {drafts.map((d) => (
+                  <li key={d.id} className="content-draft-item">
+                    <div>
+                      <strong>{d.topic || 'Untitled'}</strong>
+                      <span className="content-draft-meta">
+                        {d.format} · {d.tone || 'Default tone'}
+                      </span>
+                      <p className="content-draft-preview">{d.body.slice(0, 200)}…</p>
+                    </div>
+                    <IconButton
+                      icon="trash"
+                      label="Delete draft"
+                      variant="btn-danger"
+                      onClick={() => removeContentDraft(d.id)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                iconName="file-text"
+                title="No drafts yet"
+                description="Generate content and save it here for reuse."
+              />
             )}
           </section>
         </div>

@@ -106,6 +106,8 @@ export async function fetchWorkspace() {
     customContent: data.customContent ?? [],
     aiIdeas: data.aiIdeas ?? [],
     contentIdeas: data.contentIdeas ?? [],
+    templates: data.templates ?? [],
+    contentDrafts: data.contentDrafts ?? [],
   };
 }
 
@@ -121,6 +123,27 @@ export async function deleteOutreach(id) {
   return apiV2.delete(`/outreach/${id}`);
 }
 
+export async function updateOutreach(id, updates) {
+  return apiV2.patch(`/outreach/${id}`, updates);
+}
+
+export async function fetchTemplates() {
+  const data = await apiV2.get('/templates');
+  return data.templates ?? [];
+}
+
+export async function createTemplate(template) {
+  return apiV2.post('/templates', template);
+}
+
+export async function updateTemplate(id, updates) {
+  return apiV2.patch(`/templates/${id}`, updates);
+}
+
+export async function deleteTemplate(id) {
+  return apiV2.delete(`/templates/${id}`);
+}
+
 export async function createOffer(offer) {
   return apiV2.post('/offers', offer);
 }
@@ -129,12 +152,43 @@ export async function deleteOffer(id) {
   return apiV2.delete(`/offers/${id}`);
 }
 
+export async function updateOffer(id, updates) {
+  return apiV2.patch(`/offers/${id}`, updates);
+}
+
 export async function updateKpiApi(key, { target, actual }) {
   return apiV2.patch(`/kpis/${encodeURIComponent(key)}`, { target, actual });
 }
 
 export async function createWeeklyNote(text) {
   return apiV2.post('/weekly-notes', { text });
+}
+
+export async function deleteWeeklyNote(ts) {
+  return apiV2.delete(`/weekly-notes/${ts}`);
+}
+
+export async function fetchContentDrafts() {
+  const data = await apiV2.get('/content-drafts');
+  return data.drafts ?? [];
+}
+
+export async function createContentDraft(draft) {
+  return apiV2.post('/content-drafts', draft);
+}
+
+export async function deleteContentDraft(id) {
+  return apiV2.delete(`/content-drafts/${id}`);
+}
+
+export async function fetchAiHistory(limit = 50) {
+  const data = await apiV2.get('/ai/history', { params: { limit } });
+  return data.runs ?? [];
+}
+
+export async function fetchScrapeHistory() {
+  const data = await apiV2.get('/scrape/history');
+  return data.runs ?? [];
 }
 
 export async function createContentIdea(text, format = 'LinkedIn post') {

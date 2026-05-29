@@ -29,6 +29,7 @@ const EMPTY_FORM = {
   type: 'One-time',
   who: '',
   outcome: '',
+  featured: false,
 };
 
 function OfferCardHeader({ icon, title, hint, action }) {
@@ -50,7 +51,7 @@ function OfferCardHeader({ icon, title, hint, action }) {
   );
 }
 
-function OfferCard({ offer, index, onRemove }) {
+function OfferCard({ offer, index, onRemove, onEdit }) {
   return (
     <article
       className={`offers-offer-card ${offer.featured ? 'is-flagship' : ''}`}
@@ -66,12 +67,19 @@ function OfferCard({ offer, index, onRemove }) {
             Offer {String(index + 1).padStart(2, '0')}
           </span>
         )}
-        <IconButton
-          icon="trash"
-          label={`Remove ${offer.name}`}
-          variant="btn-danger"
-          onClick={onRemove}
-        />
+        <div className="offers-offer-actions">
+          <IconButton
+            icon="pencil"
+            label={`Edit ${offer.name}`}
+            onClick={onEdit}
+          />
+          <IconButton
+            icon="trash"
+            label={`Remove ${offer.name}`}
+            variant="btn-danger"
+            onClick={onRemove}
+          />
+        </div>
       </div>
       <h3 className="offers-offer-name">{offer.name}</h3>
       <p className="offers-offer-icp">
@@ -90,10 +98,11 @@ function OfferCard({ offer, index, onRemove }) {
 }
 
 export default function OffersPanel() {
-  const { state, addOffer, removeOffer, runAi, leadsLoading } = useApp();
+  const { state, addOffer, removeOffer, editOffer, runAi, leadsLoading } = useApp();
 
   const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [editingId, setEditingId] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
@@ -124,15 +133,36 @@ export default function OffersPanel() {
       setFormError('Offer name is required.');
       return;
     }
-    await addOffer({
+    const payload = {
       name: form.name.trim(),
       who: form.who.trim() || '—',
       outcome: form.outcome.trim() || '—',
-      price: form.price || 0,
+      price: Number(form.price) || 0,
       type: form.type,
-    });
+      featured: Boolean(form.featured),
+    };
+    if (editingId) {
+      await editOffer(editingId, payload);
+      setEditingId(null);
+      showToast('success', 'Offer updated', `${payload.name} saved.`);
+    } else {
+      await addOffer(payload);
+      showToast('success', 'Offer added', `${payload.name} is in your stack.`);
+    }
     setForm({ ...EMPTY_FORM });
-    showToast('success', 'Offer added', `${form.name.trim()} is in your stack.`);
+  };
+
+  const startEdit = (offer) => {
+    setEditingId(offer.id);
+    setForm({
+      name: offer.name,
+      price: String(offer.price ?? ''),
+      type: offer.type,
+      who: offer.who,
+      outcome: offer.outcome,
+      featured: offer.featured,
+    });
+    scrollToForm();
   };
 
   const aiRefineOffer = async () => {
@@ -271,6 +301,7 @@ export default function OffersPanel() {
                   key={o.id ?? i}
                   offer={o}
                   index={i}
+                  onEdit={() => startEdit(o)}
                   onRemove={() => setDeleteId(o.id)}
                 />
               ))}
@@ -297,7 +328,7 @@ export default function OffersPanel() {
           >
             <OfferCardHeader
               icon="plus"
-              title="Create new offer"
+              title={editingId ? 'Edit offer' : 'Create new offer'}
               hint="Name, ICP, outcome, and price — keep promises specific"
             />
             <div className="offers-form-stack">
@@ -349,13 +380,23 @@ export default function OffersPanel() {
                 value={form.outcome}
                 onChange={(outcome) => setForm((f) => ({ ...f, outcome }))}
               />
+              <label className="offers-field offers-check">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.featured)}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, featured: e.target.checked }))
+                  }
+                />
+                <span>Flagship offer</span>
+              </label>
               <button
                 type="button"
                 className="btn btn-accent offers-add-btn"
                 onClick={handleAdd}
               >
                 <Icon name="plus" size={16} />
-                Add offer
+                {editingId ? 'Save changes' : 'Add offer'}
               </button>
             </div>
           </section>

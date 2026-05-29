@@ -158,7 +158,7 @@ export default function ScrapeLeadsModal({
             </h2>
             <p className="modal-sub scrape-modal-sub">
               {step === 'keywords' &&
-                'Choose keywords to search RemoteOK, Remotive, Arbeitnow, Jobicy & Bark. New leads stay pending until you approve them.'}
+                'Search RemoteOK, Remotive, Arbeitnow, Jobicy, and Google Jobs (via Firecrawl). New leads stay pending until you approve them.'}
               {step === 'running' &&
                 (scrapeStatus?.message ||
                   'Searching listings. This may take a few minutes.')}

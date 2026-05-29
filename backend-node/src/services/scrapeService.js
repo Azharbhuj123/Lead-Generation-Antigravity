@@ -1,4 +1,6 @@
 import { KEYWORDS, SCRAPE_UI_MAX_KEYWORDS } from '../config.js';
+import { parseScrapeSources } from '../data/settingsCatalog.js';
+import { searchGoogleJobs } from './firecrawlService.js';
 import { htmlToPlainText } from '../utils/textClean.js';
 
 const REMOTEOK_URL = 'https://remoteok.com/api';
@@ -132,17 +134,25 @@ async function scrapeJobicy() {
   }));
 }
 
-export async function runScrapeWorkflow(db, { keywords, maxKeywords } = {}) {
+export async function runScrapeWorkflow(db, { keywords, maxKeywords, settings } = {}) {
   const terms = Array.isArray(keywords) && keywords.length
     ? keywords.map((k) => String(k).trim()).filter(Boolean)
     : KEYWORDS.slice(0, maxKeywords > 0 ? maxKeywords : (maxKeywords === 0 ? KEYWORDS.length : SCRAPE_UI_MAX_KEYWORDS));
 
-  const jobs = await Promise.allSettled([
-    scrapeRemoteOk(),
-    scrapeRemotive(),
-    scrapeArbeitnow(),
-    scrapeJobicy(),
-  ]);
+  const sources = parseScrapeSources(settings?.scrape_sources);
+  const scrapeTasks = [];
+  if (sources.remoteok) scrapeTasks.push(scrapeRemoteOk());
+  if (sources.remotive) scrapeTasks.push(scrapeRemotive());
+  if (sources.arbeitnow) scrapeTasks.push(scrapeArbeitnow());
+  if (sources.jobicy) scrapeTasks.push(scrapeJobicy());
+  if (sources.google_jobs) {
+    const fcKey = String(settings?.firecrawl_api_key || process.env.FIRECRAWL_API_KEY || '').trim();
+    if (fcKey) {
+      scrapeTasks.push(searchGoogleJobs(terms, fcKey));
+    }
+  }
+
+  const jobs = await Promise.allSettled(scrapeTasks.length ? scrapeTasks : [Promise.resolve([])]);
 
   const all = [];
   const errors = [];

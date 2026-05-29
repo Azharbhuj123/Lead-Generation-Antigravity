@@ -10,7 +10,6 @@ import IconButton from '../ui/IconButton';
 import PageHeader from '../ui/PageHeader';
 import { OutreachPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
-import { TEMPLATES } from '../../data/constants';
 import { useApp } from '../../context/AppContext';
 import {
   formatTimestamp,
@@ -78,8 +77,17 @@ function OutreachCardHeader({ icon, title, hint, action }) {
 }
 
 export default function OutreachPanel() {
-  const { state, stats, addOutreach, removeOutreach, runAi, leadsLoading } =
-    useApp();
+  const {
+    state,
+    stats,
+    addOutreach,
+    removeOutreach,
+    patchOutreach,
+    addTemplate,
+    removeTemplate,
+    runAi,
+    leadsLoading,
+  } = useApp();
 
   const [writer, setWriter] = useState({
     name: '',
@@ -99,6 +107,13 @@ export default function OutreachPanel() {
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
+  const [newTemplate, setNewTemplate] = useState({
+    title: '',
+    channel: 'Email',
+    body: '',
+  });
+
+  const templates = state.templates ?? [];
 
   const leadOptions = useMemo(
     () => [
@@ -458,14 +473,11 @@ export default function OutreachPanel() {
                       {formatTimestamp(o.ts)}
                     </time>
                   </div>
-                  <Badge
-                    variant={getStatusBadgeClass(o.status).replace(
-                      'badge-',
-                      ''
-                    )}
-                  >
-                    {o.status}
-                  </Badge>
+                  <CustomSelect
+                    value={o.status}
+                    onChange={(v) => patchOutreach(o.id, { status: v })}
+                    options={LOG_STATUSES}
+                  />
                   <IconButton
                     icon="trash"
                     label={`Remove outreach to ${o.name}`}
@@ -496,22 +508,23 @@ export default function OutreachPanel() {
           <OutreachCardHeader
             icon="mail"
             title="Proven templates"
-            hint="Click to expand · copy or load into the writer"
+            hint="Workspace templates · copy or load into the writer"
           />
           <div className="outreach-tmpl-grid">
-            {TEMPLATES.map((t, i) => {
-              const expanded = !!expandedTmpl[i];
+            {templates.map((t) => {
+              const expanded = !!expandedTmpl[t.id];
               return (
-                <article key={i} className="outreach-tmpl">
+                <article key={t.id} className="outreach-tmpl">
                   <div className="outreach-tmpl-head">
                     <h3 className="outreach-tmpl-title">{t.title}</h3>
                     <Badge variant="gray">{t.channel}</Badge>
+                    {t.is_system && <Badge variant="blue">System</Badge>}
                   </div>
                   <button
                     type="button"
                     className={`outreach-tmpl-preview ${expanded ? 'expanded' : ''}`}
                     onClick={() =>
-                      setExpandedTmpl((e) => ({ ...e, [i]: !e[i] }))
+                      setExpandedTmpl((e) => ({ ...e, [t.id]: !e[t.id] }))
                     }
                     aria-expanded={expanded}
                   >
@@ -534,10 +547,62 @@ export default function OutreachPanel() {
                       <Icon name="sparkles" size={14} />
                       Use in writer
                     </button>
+                    {!t.is_system && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => removeTemplate(t.id)}
+                      >
+                        <Icon name="trash" size={14} />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </article>
               );
             })}
+          </div>
+          <div className="outreach-new-tmpl mt-8">
+            <h3 className="outreach-card-title">Save custom template</h3>
+            <div className="outreach-form-row-2">
+              <label className="outreach-field">
+                <span className="label">Title</span>
+                <input
+                  className="input"
+                  value={newTemplate.title}
+                  onChange={(e) =>
+                    setNewTemplate((t) => ({ ...t, title: e.target.value }))
+                  }
+                />
+              </label>
+              <CustomSelect
+                label="Channel"
+                value={newTemplate.channel}
+                onChange={(v) => setNewTemplate((t) => ({ ...t, channel: v }))}
+                options={LOG_CHANNELS}
+              />
+            </div>
+            <CustomTextarea
+              label="Body"
+              rows={4}
+              value={newTemplate.body}
+              onChange={(v) => setNewTemplate((t) => ({ ...t, body: v }))}
+            />
+            <button
+              type="button"
+              className="btn btn-accent mt-8"
+              onClick={async () => {
+                if (!newTemplate.title.trim() || !newTemplate.body.trim()) {
+                  showToast('error', 'Missing fields', 'Title and body required.');
+                  return;
+                }
+                await addTemplate(newTemplate);
+                setNewTemplate({ title: '', channel: 'Email', body: '' });
+                showToast('success', 'Saved', 'Template added to your workspace.');
+              }}
+            >
+              Save template
+            </button>
           </div>
         </section>
           </>

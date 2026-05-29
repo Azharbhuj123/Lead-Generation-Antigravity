@@ -12,6 +12,7 @@ import {
   DEFAULT_KPIS,
   DEFAULT_OFFERS,
   DEFAULT_OUTREACH,
+  DEFAULT_TEMPLATES,
 } from '../data/workspaceDefaults.js';
 
 const REVIEW_PENDING = 'pending';
@@ -189,6 +190,63 @@ export class TenantDatabase {
         created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+    await this.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_kpi_metrics_workspace_key
+      ON kpi_metrics(workspace_id, key)
+    `);
+    await this.query(`
+      CREATE TABLE IF NOT EXISTS outreach_templates (
+        id SERIAL PRIMARY KEY,
+        workspace_id INTEGER,
+        title TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        body TEXT NOT NULL DEFAULT '',
+        is_system BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await this.query(`
+      CREATE TABLE IF NOT EXISTS ai_runs (
+        id SERIAL PRIMARY KEY,
+        workspace_id INTEGER,
+        action TEXT NOT NULL,
+        label TEXT DEFAULT '',
+        input_json TEXT DEFAULT '{}',
+        output_text TEXT DEFAULT '',
+        provider TEXT DEFAULT '',
+        model TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await this.query(`
+      CREATE TABLE IF NOT EXISTS content_drafts (
+        id SERIAL PRIMARY KEY,
+        workspace_id INTEGER,
+        topic TEXT DEFAULT '',
+        format TEXT DEFAULT 'LinkedIn post',
+        tone TEXT DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await this.query(`
+      CREATE TABLE IF NOT EXISTS scrape_runs (
+        id SERIAL PRIMARY KEY,
+        workspace_id INTEGER,
+        keywords TEXT DEFAULT '[]',
+        sources TEXT DEFAULT '{}',
+        status TEXT DEFAULT 'running',
+        leads_found INTEGER DEFAULT 0,
+        leads_saved INTEGER DEFAULT 0,
+        error TEXT DEFAULT '',
+        started_at TIMESTAMPTZ DEFAULT NOW(),
+        finished_at TIMESTAMPTZ
+      )
+    `);
+    await this.query(`
+      ALTER TABLE outreach_entries ADD COLUMN IF NOT EXISTS lead_id INTEGER
+    `);
   }
 
   async purgeExpiredDeleted() {
@@ -234,6 +292,19 @@ export class TenantDatabase {
           `INSERT INTO kpi_metrics (workspace_id, key, target, actual) VALUES ($1,$2,$3,$4)
            ON CONFLICT DO NOTHING`,
           [ws, key, vals.target, vals.actual]
+        );
+      }
+    }
+    const t = await this.query(
+      'SELECT COUNT(*)::int AS c FROM outreach_templates WHERE workspace_id = $1',
+      [ws]
+    );
+    if (t.rows[0].c === 0) {
+      for (const row of DEFAULT_TEMPLATES) {
+        await this.query(
+          `INSERT INTO outreach_templates (workspace_id, title, channel, body, is_system)
+           VALUES ($1,$2,$3,$4,TRUE)`,
+          [ws, row.title, row.channel, row.body]
         );
       }
     }
@@ -485,19 +556,66 @@ export class TenantDatabase {
       channel: r.channel,
       status: r.status,
       note: r.note || '',
+      lead_id: r.lead_id || null,
       ts: tsMs(r.created_at),
     }));
   }
 
   async addOutreach(entry) {
     const res = await this.query(
-      `INSERT INTO outreach_entries (workspace_id, name, channel, status, note)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [this.workspaceId, entry.name, entry.channel, entry.status || 'Sent', entry.note || '']
+      `INSERT INTO outreach_entries (workspace_id, name, channel, status, note, lead_id)
+       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [
+        this.workspaceId,
+        entry.name,
+        entry.channel,
+        entry.status || 'Sent',
+        entry.note || '',
+        entry.lead_id || null,
+      ]
     );
     await this.syncOutreachKpis();
     const r = res.rows[0];
-    return { id: r.id, name: r.name, channel: r.channel, status: r.status, note: r.note || '', ts: tsMs(r.created_at) };
+    return {
+      id: r.id,
+      name: r.name,
+      channel: r.channel,
+      status: r.status,
+      note: r.note || '',
+      lead_id: r.lead_id || null,
+      ts: tsMs(r.created_at),
+    };
+  }
+
+  async updateOutreach(id, updates = {}) {
+    const fields = [];
+    const params = [this.workspaceId, id];
+    let idx = 3;
+    for (const key of ['name', 'channel', 'status', 'note', 'lead_id']) {
+      if (updates[key] !== undefined) {
+        fields.push(`${key} = $${idx}`);
+        params.push(updates[key]);
+        idx += 1;
+      }
+    }
+    if (!fields.length) return null;
+    const res = await this.query(
+      `UPDATE outreach_entries SET ${fields.join(', ')}
+       WHERE workspace_id = $1 AND id = $2 RETURNING *`,
+      params
+    );
+    if (!res.rows.length) return null;
+    if (updates.status !== undefined) await this.syncOutreachKpis();
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      name: r.name,
+      channel: r.channel,
+      status: r.status,
+      note: r.note || '',
+      lead_id: r.lead_id || null,
+      ts: tsMs(r.created_at),
+    };
   }
 
   async deleteOutreach(id) {
@@ -575,6 +693,244 @@ export class TenantDatabase {
       this.workspaceId,
       id,
     ]);
+    return res.rows.length > 0;
+  }
+
+  async updateOffer(id, updates = {}) {
+    const fields = [];
+    const params = [this.workspaceId, id];
+    let idx = 3;
+    for (const key of ['name', 'who', 'outcome', 'price', 'type', 'featured']) {
+      if (updates[key] !== undefined) {
+        fields.push(`${key} = $${idx}`);
+        params.push(updates[key]);
+        idx += 1;
+      }
+    }
+    if (!fields.length) return null;
+    const res = await this.query(
+      `UPDATE offers SET ${fields.join(', ')} WHERE workspace_id = $1 AND id = $2 RETURNING *`,
+      params
+    );
+    if (!res.rows.length) return null;
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      name: r.name,
+      who: r.who || '',
+      outcome: r.outcome || '',
+      price: Number(r.price || 0),
+      type: r.type || 'One-time',
+      featured: Boolean(r.featured),
+    };
+  }
+
+  async getAllTemplates() {
+    const res = await this.query(
+      'SELECT * FROM outreach_templates WHERE workspace_id = $1 ORDER BY is_system DESC, id ASC',
+      [this.workspaceId]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      channel: r.channel,
+      body: r.body || '',
+      is_system: Boolean(r.is_system),
+      ts: tsMs(r.updated_at || r.created_at),
+    }));
+  }
+
+  async addTemplate({ title, channel, body }) {
+    const res = await this.query(
+      `INSERT INTO outreach_templates (workspace_id, title, channel, body, is_system)
+       VALUES ($1,$2,$3,$4,FALSE) RETURNING *`,
+      [this.workspaceId, title, channel, body || '']
+    );
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      title: r.title,
+      channel: r.channel,
+      body: r.body || '',
+      is_system: false,
+      ts: tsMs(r.created_at),
+    };
+  }
+
+  async updateTemplate(id, updates = {}) {
+    const existing = await this.query(
+      'SELECT is_system FROM outreach_templates WHERE workspace_id = $1 AND id = $2',
+      [this.workspaceId, id]
+    );
+    if (!existing.rows.length) return null;
+    const fields = ['updated_at = NOW()'];
+    const params = [this.workspaceId, id];
+    let idx = 3;
+    for (const key of ['title', 'channel', 'body']) {
+      if (updates[key] !== undefined) {
+        fields.push(`${key} = $${idx}`);
+        params.push(updates[key]);
+        idx += 1;
+      }
+    }
+    const res = await this.query(
+      `UPDATE outreach_templates SET ${fields.join(', ')}
+       WHERE workspace_id = $1 AND id = $2 RETURNING *`,
+      params
+    );
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      title: r.title,
+      channel: r.channel,
+      body: r.body || '',
+      is_system: Boolean(r.is_system),
+      ts: tsMs(r.updated_at),
+    };
+  }
+
+  async deleteTemplate(id) {
+    const res = await this.query(
+      `DELETE FROM outreach_templates WHERE workspace_id = $1 AND id = $2 AND is_system = FALSE RETURNING id`,
+      [this.workspaceId, id]
+    );
+    return res.rows.length > 0;
+  }
+
+  async addAiRun({ action, label, input_json, output_text, provider, model }) {
+    const res = await this.query(
+      `INSERT INTO ai_runs (workspace_id, action, label, input_json, output_text, provider, model)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [
+        this.workspaceId,
+        action,
+        label || action,
+        JSON.stringify(input_json || {}),
+        output_text || '',
+        provider || '',
+        model || '',
+      ]
+    );
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      action: r.action,
+      label: r.label,
+      output_text: r.output_text,
+      provider: r.provider,
+      model: r.model,
+      ts: tsMs(r.created_at),
+    };
+  }
+
+  async getAiRuns(limit = 50) {
+    const res = await this.query(
+      `SELECT id, action, label, output_text, provider, model, created_at
+       FROM ai_runs WHERE workspace_id = $1 ORDER BY created_at DESC LIMIT $2`,
+      [this.workspaceId, limit]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      action: r.action,
+      label: r.label,
+      output_text: r.output_text,
+      provider: r.provider,
+      model: r.model,
+      ts: tsMs(r.created_at),
+    }));
+  }
+
+  async getContentDrafts() {
+    const res = await this.query(
+      'SELECT * FROM content_drafts WHERE workspace_id = $1 ORDER BY created_at DESC',
+      [this.workspaceId]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      topic: r.topic || '',
+      format: r.format || 'LinkedIn post',
+      tone: r.tone || '',
+      body: r.body || '',
+      ts: tsMs(r.created_at),
+    }));
+  }
+
+  async addContentDraft({ topic, format, tone, body }) {
+    const res = await this.query(
+      `INSERT INTO content_drafts (workspace_id, topic, format, tone, body)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [this.workspaceId, topic || '', format || 'LinkedIn post', tone || '', body || '']
+    );
+    const r = res.rows[0];
+    return {
+      id: r.id,
+      topic: r.topic,
+      format: r.format,
+      tone: r.tone,
+      body: r.body,
+      ts: tsMs(r.created_at),
+    };
+  }
+
+  async deleteContentDraft(id) {
+    const res = await this.query(
+      'DELETE FROM content_drafts WHERE workspace_id = $1 AND id = $2 RETURNING id',
+      [this.workspaceId, id]
+    );
+    return res.rows.length > 0;
+  }
+
+  async createScrapeRun({ keywords, sources }) {
+    const res = await this.query(
+      `INSERT INTO scrape_runs (workspace_id, keywords, sources, status)
+       VALUES ($1,$2,$3,'running') RETURNING *`,
+      [this.workspaceId, JSON.stringify(keywords || []), JSON.stringify(sources || {})]
+    );
+    return res.rows[0];
+  }
+
+  async finishScrapeRun(id, { leads_found, leads_saved, error }) {
+    await this.query(
+      `UPDATE scrape_runs SET status = $1, leads_found = $2, leads_saved = $3,
+       error = $4, finished_at = NOW() WHERE workspace_id = $5 AND id = $6`,
+      [
+        error ? 'failed' : 'completed',
+        leads_found || 0,
+        leads_saved || 0,
+        error || '',
+        this.workspaceId,
+        id,
+      ]
+    );
+  }
+
+  async getScrapeRuns(limit = 20) {
+    const res = await this.query(
+      `SELECT * FROM scrape_runs WHERE workspace_id = $1 ORDER BY started_at DESC LIMIT $2`,
+      [this.workspaceId, limit]
+    );
+    return res.rows.map((r) => ({
+      id: r.id,
+      keywords: JSON.parse(r.keywords || '[]'),
+      sources: JSON.parse(r.sources || '{}'),
+      status: r.status,
+      leads_found: r.leads_found,
+      leads_saved: r.leads_saved,
+      error: r.error || '',
+      started_at: r.started_at,
+      finished_at: r.finished_at,
+      ts: tsMs(r.started_at),
+    }));
+  }
+
+  async deleteWeeklyNote(ts) {
+    const noteDate = new Date(ts);
+    const res = await this.query(
+      `DELETE FROM weekly_notes WHERE workspace_id = $1
+       AND EXTRACT(EPOCH FROM created_at) * 1000 BETWEEN $2 AND $3
+       RETURNING id`,
+      [this.workspaceId, ts - 500, ts + 500]
+    );
     return res.rows.length > 0;
   }
 
@@ -698,6 +1054,8 @@ export class TenantDatabase {
       customContent: ideas.filter((i) => i.source === 'custom').map((i) => ({ text: i.text, format: i.format })),
       aiIdeas: ideas.filter((i) => i.source === 'ai').map((i) => ({ text: i.text, format: i.format })),
       contentIdeas: ideas,
+      templates: await this.getAllTemplates(),
+      contentDrafts: await this.getContentDrafts(),
     };
   }
 }

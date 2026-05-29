@@ -11,6 +11,10 @@ const TENANT_TABLES = [
   'weekly_notes',
   'content_ideas',
   'app_settings',
+  'outreach_templates',
+  'ai_runs',
+  'content_drafts',
+  'scrape_runs',
 ];
 
 let schemaReady = false;
@@ -77,6 +81,14 @@ export async function bootstrapTenancySchema() {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_workspace_url
         ON leads(workspace_id, url)
         WHERE url IS NOT NULL AND url <> ''
+      `);
+      await client.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_kpi_metrics_workspace_key
+        ON kpi_metrics(workspace_id, key)
+      `);
+      await client.query(`
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_app_settings_workspace_key
+        ON app_settings(workspace_id, key)
       `);
       schemaReady = true;
     } finally {

@@ -76,20 +76,36 @@ router.post('/scrape/run', requireUser, requireWorkspace, async (req, res) => {
 
   res.json(await buildStatus(req.workspaceId, req.db, msg));
 
-  runScrapeWorkflow(req.db, {
-    keywords: kwList,
-    maxKeywords,
-  })
-    .then((result) => {
+  (async () => {
+    let runRow = null;
+    try {
+      const settings = await req.db.getRuntimeSettings();
+      const sources = settings.scrape_sources;
+      runRow = await req.db.createScrapeRun({ keywords: kwList || [], sources });
+      const result = await runScrapeWorkflow(req.db, {
+        keywords: kwList,
+        maxKeywords,
+        settings,
+      });
       state.lastResult = result;
-    })
-    .catch((e) => {
+      await req.db.finishScrapeRun(runRow.id, {
+        leads_found: result.listings_seen,
+        leads_saved: result.new_leads,
+      });
+    } catch (e) {
       state.lastError = e.message;
-    })
-    .finally(() => {
+      if (runRow?.id) {
+        await req.db.finishScrapeRun(runRow.id, {
+          leads_found: 0,
+          leads_saved: 0,
+          error: e.message,
+        });
+      }
+    } finally {
       state.running = false;
       state.finishedAt = new Date().toISOString();
-    });
+    }
+  })();
 });
 
 router.get('/scrape/status', requireUser, requireWorkspace, async (req, res) => {

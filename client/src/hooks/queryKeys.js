@@ -7,5 +7,6 @@ export const queryKeys = {
   health: ['health'],
   lead: (id) => ['lead', id],
   googleModels: ['google', 'models'],
+  aiHistory: ['ai', 'history'],
   authMe: (token) => ['auth', 'me', token],
 };

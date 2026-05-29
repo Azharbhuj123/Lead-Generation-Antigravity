@@ -7,10 +7,7 @@ import PageHeader from '../ui/PageHeader';
 import { DashboardPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
-import {
-  useDailyBriefMutation,
-  useDashboardPage,
-} from '../../hooks/useDashboard';
+import { useDailyBriefMutation } from '../../hooks/useDashboard';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 import { formatTimestamp, formatTodayDate, formatValue } from '../../utils/helpers';
 
@@ -60,25 +57,38 @@ function MetricTile({ icon, label, value, sub, tone }) {
 }
 
 export default function DashboardPanel() {
-  const { setActiveTab, setAiModalState } = useApp();
   const {
-    hero,
-    metrics,
-    priorities,
-    pipelineStages,
-    recentActivity,
+    setActiveTab,
+    setAiModalState,
+    dashboard,
     buildPlan,
     hotLeadCount,
-    maxStageCount,
+    pipelineStages,
+    recentActivity,
     agents,
     aiProvider,
     aiModel,
     aiReady,
-    isLoading,
-    isFetching,
-    error,
-    refetchAll,
-  } = useDashboardPage();
+    workspaceLoading,
+    refreshWorkspace,
+    settingsLoading,
+  } = useApp();
+
+  const hero = dashboard?.hero ?? null;
+  const metrics = dashboard?.metrics ?? [];
+  const priorities = dashboard?.priorities ?? [];
+  const maxStageCount = useMemo(
+    () =>
+      Math.max(
+        1,
+        ...(pipelineStages || []).map((s) => s.count ?? 0)
+      ),
+    [pipelineStages]
+  );
+  const isLoading = workspaceLoading || settingsLoading;
+  const isFetching = false;
+  const error = null;
+  const refetchAll = refreshWorkspace;
 
   const dailyBrief = useDailyBriefMutation({
     aiProvider,

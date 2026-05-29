@@ -3,7 +3,7 @@ import { APP_VERSION } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
 import { buildDashboard } from '../services/dashboard.js';
 import { AI_AGENTS, aiConfigured } from '../data/settingsCatalog.js';
-import { runAiActionNative } from '../services/aiService.js';
+import { handleAiRun } from './aiRunHandler.js';
 
 const router = Router();
 
@@ -90,48 +90,6 @@ router.get('/dashboard', requireUser, requireWorkspace, async (req, res) => {
   res.json(buildDashboard(workspace));
 });
 
-router.post('/ai/run', requireUser, requireWorkspace, async (req, res) => {
-  const settings = await req.db.getRuntimeSettings();
-  const provider = req.body?.provider || settings.ai_provider || 'anthropic';
-  if (!aiConfigured(settings, provider)) {
-    res.status(503).json({
-      detail: `AI agent not configured for ${provider}. Add your API key in Settings.`,
-    });
-    return;
-  }
-  try {
-    const workspace = await req.db.getWorkspaceSnapshot();
-    const result = await runAiActionNative({
-      action: req.body?.action,
-      payload: req.body?.payload || {},
-      workspace,
-      settings,
-      provider: req.body?.provider,
-      model: req.body?.model,
-    });
-    if (req.body?.action === 'content_ideas' && result.type === 'json') {
-      const created = await req.db.addContentIdeasBatch(result.content, 'ai');
-      res.json({
-        action: req.body?.action,
-        type: 'json',
-        content: created,
-        persisted: true,
-        provider: result.provider,
-        model: result.model,
-      });
-      return;
-    }
-    res.json({
-      action: req.body?.action,
-      type: result.type,
-      content: result.content,
-      persisted: false,
-      provider: result.provider,
-      model: result.model,
-    });
-  } catch (e) {
-    res.status(502).json({ detail: e.message });
-  }
-});
+router.post('/ai/run', requireUser, requireWorkspace, handleAiRun);
 
 export default router;

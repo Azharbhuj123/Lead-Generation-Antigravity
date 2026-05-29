@@ -106,6 +106,7 @@ export default function TrackerPanel() {
     buildPlan,
     updateKpi,
     saveWeeklyNote,
+    removeWeeklyNote,
     runAi,
     leadsLoading,
   } = useApp();
@@ -390,9 +391,18 @@ export default function TrackerPanel() {
                 {recentNotes.map((n, i) => (
                   <li key={i} className="tracker-note">
                     <p className="tracker-note-text">{n.text}</p>
-                    <time className="tracker-note-date">
-                      {formatNoteDate(n.ts)}
-                    </time>
+                    <div className="tracker-note-foot">
+                      <time className="tracker-note-date">
+                        {formatNoteDate(n.ts)}
+                      </time>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-danger"
+                        onClick={() => removeWeeklyNote(n.ts)}
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>

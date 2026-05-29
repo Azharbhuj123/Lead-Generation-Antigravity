@@ -17,12 +17,17 @@ import {
   createContentIdea,
   createOffer,
   createOutreach,
+  createTemplate,
+  createContentDraft,
   createWeeklyNote,
   createLead,
+  deleteContentDraft,
   deleteContentIdea,
   deleteLead,
   deleteOffer,
   deleteOutreach,
+  deleteTemplate,
+  deleteWeeklyNote,
   fetchDashboard,
   fetchLead,
   fetchWorkspace,
@@ -33,7 +38,10 @@ import {
   restoreLead as restoreLeadApi,
   updateKpiApi,
   updateLead,
+  updateOffer,
+  updateOutreach,
   updateSettings,
+  updateTemplate,
 } from '../services/api';
 import { formToCreatePayload, formToUpdatePayload } from '../utils/leadForm';
 import { queryKeys } from '../hooks/queryKeys';
@@ -69,6 +77,8 @@ function workspaceToState(workspace) {
     customContent: workspace.customContent,
     aiIdeas: workspace.aiIdeas,
     contentIdeas: workspace.contentIdeas ?? [],
+    templates: workspace.templates ?? [],
+    contentDrafts: workspace.contentDrafts ?? [],
   };
 }
 
@@ -266,6 +276,36 @@ export function AppProvider({ children }) {
     await invalidateWorkspace();
   };
 
+  const patchOutreach = async (id, updates) => {
+    await updateOutreach(id, updates);
+    await invalidateWorkspace();
+  };
+
+  const addTemplate = async (template) => {
+    await createTemplate(template);
+    await invalidateWorkspace();
+  };
+
+  const editTemplate = async (id, updates) => {
+    await updateTemplate(id, updates);
+    await invalidateWorkspace();
+  };
+
+  const removeTemplate = async (id) => {
+    await deleteTemplate(id);
+    await invalidateWorkspace();
+  };
+
+  const saveContentDraft = async (draft) => {
+    await createContentDraft(draft);
+    await invalidateWorkspace();
+  };
+
+  const removeContentDraft = async (id) => {
+    await deleteContentDraft(id);
+    await invalidateWorkspace();
+  };
+
   const addContentIdea = async (idea) => {
     await createContentIdea(idea.text, idea.format);
     await invalidateWorkspace();
@@ -286,6 +326,11 @@ export function AppProvider({ children }) {
     await invalidateWorkspace();
   };
 
+  const editOffer = async (id, updates) => {
+    await updateOffer(id, updates);
+    await invalidateWorkspace();
+  };
+
   const updateKpi = async (key, target, actual) => {
     const payload = {};
     if (target !== '') payload.target = Number(target);
@@ -296,6 +341,11 @@ export function AppProvider({ children }) {
 
   const saveWeeklyNote = async (text) => {
     await createWeeklyNote(text);
+    await invalidateWorkspace();
+  };
+
+  const removeWeeklyNote = async (ts) => {
+    await deleteWeeklyNote(ts);
     await invalidateWorkspace();
   };
 
@@ -340,6 +390,7 @@ export function AppProvider({ children }) {
       if (result.persisted) {
         await invalidateWorkspace();
       }
+      await queryClient.invalidateQueries({ queryKey: queryKeys.aiHistory });
 
       let displayContent = result.content;
       if (action === 'content_ideas' && Array.isArray(result.content)) {
@@ -461,12 +512,20 @@ export function AppProvider({ children }) {
     restoreLead,
     addOutreach,
     removeOutreach,
+    patchOutreach,
+    addTemplate,
+    editTemplate,
+    removeTemplate,
     addContentIdea,
     removeContentIdeaById,
+    saveContentDraft,
+    removeContentDraft,
     addOffer,
     removeOffer,
+    editOffer,
     updateKpi,
     saveWeeklyNote,
+    removeWeeklyNote,
     runAi,
     aiModal,
     setAiModalState: setAiModal,

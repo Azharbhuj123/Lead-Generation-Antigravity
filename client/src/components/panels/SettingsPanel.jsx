@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchGoogleModels } from '../../services/api';
+import { fetchAiHistory, fetchGoogleModels } from '../../services/api';
 import { queryKeys } from '../../hooks/queryKeys';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
@@ -38,11 +38,30 @@ const SECRET_FORM_KEYS = [
   'anthropic_api_key',
   'openai_api_key',
   'google_api_key',
+  'firecrawl_api_key',
   'telegram_bot_token',
   'telegram_chat_id',
   'slack_webhook_url',
   'gmail_app_password',
 ];
+
+const SCRAPE_SOURCE_KEYS = [
+  { key: 'remoteok', label: 'RemoteOK' },
+  { key: 'remotive', label: 'Remotive' },
+  { key: 'arbeitnow', label: 'Arbeitnow' },
+  { key: 'jobicy', label: 'Jobicy' },
+  { key: 'google_jobs', label: 'Google Jobs (Firecrawl)' },
+];
+
+function parseScrapeSources(raw) {
+  const defaults = Object.fromEntries(SCRAPE_SOURCE_KEYS.map((s) => [s.key, true]));
+  if (!raw) return defaults;
+  try {
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
+}
 
 const EMPTY_SETTINGS_FORM = {
   ai_provider: 'anthropic',
@@ -59,6 +78,14 @@ const EMPTY_SETTINGS_FORM = {
   telegram_chat_id: '',
   slack_webhook_url: '',
   gmail_app_password: '',
+  firecrawl_api_key: '',
+  scrape_sources: {
+    remoteok: true,
+    remotive: true,
+    arbeitnow: true,
+    jobicy: true,
+    google_jobs: true,
+  },
 };
 
 function buildSavePayload(form) {
@@ -70,6 +97,7 @@ function buildSavePayload(form) {
     google_sheet_id: String(form.google_sheet_id ?? ''),
     notification_email: String(form.notification_email ?? ''),
     gmail_user: String(form.gmail_user ?? ''),
+    scrape_sources: JSON.stringify(form.scrape_sources || {}),
   };
 
   for (const key of SECRET_FORM_KEYS) {
@@ -216,6 +244,7 @@ export default function SettingsPanel() {
       google_sheet_id: settingValue(settings, 'google_sheet_id') || '',
       notification_email: settingValue(settings, 'notification_email') || '',
       gmail_user: settingValue(settings, 'gmail_user') || '',
+      scrape_sources: parseScrapeSources(settingValue(settings, 'scrape_sources')),
     });
   }, [settings, aiProvider, aiModel]);
 
@@ -233,6 +262,12 @@ export default function SettingsPanel() {
   );
 
   const googleKeySaved = isSecretSaved(settings, 'google_api_key');
+
+  const aiHistoryQuery = useQuery({
+    queryKey: queryKeys.aiHistory,
+    queryFn: () => fetchAiHistory(30),
+    staleTime: 60_000,
+  });
 
   const googleModelsQuery = useQuery({
     queryKey: queryKeys.googleModels,
@@ -603,10 +638,65 @@ export default function SettingsPanel() {
                 type="number"
               />
             </div>
+            <SecretInput
+              id="firecrawl_api_key"
+              label="Firecrawl API key"
+              saved={isSecretSaved(settings, 'firecrawl_api_key')}
+              value={form.firecrawl_api_key}
+              onChange={(v) => onField('firecrawl_api_key', v)}
+              placeholder={secretPlaceholder('firecrawl_api_key', 'fc-...')}
+              hint="Required for Google Jobs discovery. Get a key at firecrawl.dev."
+            />
+            <p className="settings-group-label">Scrape sources</p>
+            <div className="settings-scrape-sources">
+              {SCRAPE_SOURCE_KEYS.map((src) => (
+                <label key={src.key} className="settings-check">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(form.scrape_sources?.[src.key])}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        scrape_sources: {
+                          ...f.scrape_sources,
+                          [src.key]: e.target.checked,
+                        },
+                      }))
+                    }
+                  />
+                  <span>{src.label}</span>
+                </label>
+              ))}
+            </div>
           </SettingsSection>
 
           <SettingsSection
             step={3}
+            icon="sparkles"
+            title="AI history"
+            description="Recent AI runs for this workspace (last 30)."
+          >
+            {aiHistoryQuery.isLoading ? (
+              <Spinner size="sm" />
+            ) : (aiHistoryQuery.data || []).length ? (
+              <ul className="settings-ai-history">
+                {(aiHistoryQuery.data || []).map((run) => (
+                  <li key={run.id} className="settings-ai-history-item">
+                    <strong>{run.label || run.action}</strong>
+                    <span className="settings-ai-history-meta">
+                      {run.provider} · {new Date(run.ts).toLocaleString()}
+                    </span>
+                    <p>{String(run.output_text || '').slice(0, 180)}…</p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="settings-hint">No AI runs logged yet.</p>
+            )}
+          </SettingsSection>
+
+          <SettingsSection
+            step={4}
             icon="bell"
             title="Notifications"
             description="Optional alerts when high-value leads are found. Leave secrets empty to keep existing values."

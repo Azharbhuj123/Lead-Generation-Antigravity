@@ -1,27 +1,16 @@
 import { Router } from 'express';
 import { KEYWORDS } from '../config.js';
 import { requireUser, requireWorkspace } from '../middleware/auth.js';
-import { openTenantDb } from '../db/database.js';
-import { aiConfigured } from '../data/settingsCatalog.js';
 
 const router = Router();
 
 router.get('/health', async (_req, res) => {
-  let aiReady = false;
-  try {
-    const db = await openTenantDb(1);
-    const settings = await db.getRuntimeSettings();
-    const provider = settings.ai_provider || 'anthropic';
-    aiReady = aiConfigured(settings, provider);
-  } catch {
-    aiReady = false;
-  }
   res.json({
     status: 'ok',
     backend: 'node',
     scraper_ready: true,
     scraper_hint: null,
-    ai_ready: aiReady,
+    ai_ready: null,
   });
 });
 
