@@ -1,171 +1,101 @@
-import { formatAiErrorMessage } from '../utils/aiErrors';
-import { getApiBaseUrl } from './apiConfig';
+import {
+  apiV1,
+  apiV2,
+  apiV3,
+  clearApiAuth,
+  setApiAuth,
+  syncApiClients,
+} from './httpClient';
 
-function apiBase() {
-  return getApiBaseUrl();
+export { setApiAuth, clearApiAuth };
+
+export function refreshApiBaseUrls() {
+  syncApiClients();
 }
 
-function v2Base() {
-  return `${apiBase()}/v2`;
-}
-
-function v3Base() {
-  return `${apiBase()}/v3`;
-}
-
-let authToken = null;
-let workspaceId = null;
-
-export function setApiAuth(token, wsId) {
-  authToken = token || null;
-  workspaceId = wsId != null ? Number(wsId) : null;
-}
-
-export function clearApiAuth() {
-  authToken = null;
-  workspaceId = null;
-}
-
-function buildHeaders(extra = {}) {
-  const headers = { 'Content-Type': 'application/json', ...extra };
-  if (authToken) headers.Authorization = `Bearer ${authToken}`;
-  if (workspaceId) headers['X-Workspace-Id'] = String(workspaceId);
-  return headers;
-}
-
-async function request(path, options = {}, base = apiBase()) {
-  const res = await fetch(`${base}${path}`, {
-    headers: buildHeaders(options.headers),
-    ...options,
-  });
-
-  let data = null;
-  const text = await res.text();
-  if (text) {
-    try {
-      data = JSON.parse(text);
-    } catch {
-      data = { detail: text };
-    }
-  }
-
-  if (!res.ok) {
-    let message =
-      data?.detail || data?.message || `Request failed (${res.status})`;
-    if (typeof message !== 'string') message = JSON.stringify(message);
-    throw new Error(formatAiErrorMessage(message));
-  }
-
-  return data;
-}
-
-function v2(path, options) {
-  return request(path, options, v2Base());
-}
-
-function v3(path, options) {
-  return request(path, options, v3Base());
-}
-
-// —— v1 leads & scraper (unchanged paths) ——
+// —— v1 leads & scraper ——
 
 export async function fetchLeads() {
-  const data = await request('/leads');
+  const data = await apiV1.get('/leads');
   return data.leads ?? [];
 }
 
 export async function fetchLead(id) {
-  return request(`/leads/${id}`);
+  return apiV1.get(`/leads/${id}`);
 }
 
 export async function createLead(lead) {
-  return request('/leads', {
-    method: 'POST',
-    body: JSON.stringify(lead),
-  });
+  return apiV1.post('/leads', lead);
 }
 
 export async function updateLead(id, updates) {
-  return request(`/leads/${id}`, {
-    method: 'PATCH',
-    body: JSON.stringify(updates),
-  });
+  return apiV1.patch(`/leads/${id}`, updates);
 }
 
 export async function deleteLead(id) {
-  return request(`/leads/${id}`, { method: 'DELETE' });
+  return apiV1.delete(`/leads/${id}`);
 }
 
 export async function fetchScrapeKeywords() {
-  const data = await request('/scrape/keywords');
+  const data = await apiV1.get('/scrape/keywords');
   return data.keywords ?? [];
 }
 
 export async function runScraper({ keywords, maxKeywords } = {}) {
   if (keywords?.length) {
-    return request('/scrape/run', {
-      method: 'POST',
-      body: JSON.stringify({ keywords }),
-    });
+    return apiV1.post('/scrape/run', { keywords });
   }
-  const query =
+  const params =
     maxKeywords !== undefined && maxKeywords !== null
-      ? `?max_keywords=${maxKeywords}`
-      : '';
-  return request(`/scrape/run${query}`, { method: 'POST' });
+      ? { max_keywords: maxKeywords }
+      : undefined;
+  return apiV1.post('/scrape/run', null, { params });
 }
 
 export async function approveLeads(ids) {
-  return request('/leads/approve', {
-    method: 'POST',
-    body: JSON.stringify({ ids }),
-  });
+  return apiV1.post('/leads/approve', { ids });
 }
 
 export async function restoreLead(id) {
-  return request(`/leads/${id}/restore`, { method: 'POST' });
+  return apiV1.post(`/leads/${id}/restore`);
 }
 
 export async function getScraperStatus() {
-  return request('/scrape/status');
+  return apiV1.get('/scrape/status');
 }
 
 export async function checkHealth() {
-  return request('/health');
+  return apiV1.get('/health');
 }
 
 // —— v3 settings & agents ——
 
 export async function fetchAgents() {
-  const data = await v3('/agents');
+  const data = await apiV3.get('/agents');
   return data.agents ?? [];
 }
 
-/** Models your saved Google key can call (generateContent). */
 export async function fetchGoogleModels() {
-  const data = await v3('/google/models');
+  const data = await apiV3.get('/google/models');
   return data.models ?? [];
 }
 
 export async function fetchSettings() {
-  return v3('/settings');
+  return apiV3.get('/settings');
 }
 
 export async function updateSettings(payload) {
-  return v3('/settings', {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  });
+  return apiV3.put('/settings', payload);
 }
 
 export async function v3Health() {
-  return v3('/health');
+  return apiV3.get('/health');
 }
 
-// —— v3 workspace (preferred) ——
+// —— v3 workspace ——
 
 export async function fetchWorkspace() {
-  const data = await v3('/workspace');
+  const data = await apiV3.get('/workspace');
   return {
     version: data.version,
     leads: data.leads ?? [],
@@ -180,67 +110,48 @@ export async function fetchWorkspace() {
 }
 
 export async function fetchDashboard() {
-  return v3('/dashboard');
+  return apiV3.get('/dashboard');
 }
 
 export async function createOutreach(entry) {
-  return v2('/outreach', {
-    method: 'POST',
-    body: JSON.stringify(entry),
-  });
+  return apiV2.post('/outreach', entry);
 }
 
 export async function deleteOutreach(id) {
-  return v2(`/outreach/${id}`, { method: 'DELETE' });
+  return apiV2.delete(`/outreach/${id}`);
 }
 
 export async function createOffer(offer) {
-  return v2('/offers', {
-    method: 'POST',
-    body: JSON.stringify(offer),
-  });
+  return apiV2.post('/offers', offer);
 }
 
 export async function deleteOffer(id) {
-  return v2(`/offers/${id}`, { method: 'DELETE' });
+  return apiV2.delete(`/offers/${id}`);
 }
 
 export async function updateKpiApi(key, { target, actual }) {
-  return v2(`/kpis/${encodeURIComponent(key)}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ target, actual }),
-  });
+  return apiV2.patch(`/kpis/${encodeURIComponent(key)}`, { target, actual });
 }
 
 export async function createWeeklyNote(text) {
-  return v2('/weekly-notes', {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  });
+  return apiV2.post('/weekly-notes', { text });
 }
 
 export async function createContentIdea(text, format = 'LinkedIn post') {
-  return v2('/content-ideas', {
-    method: 'POST',
-    body: JSON.stringify({ text, format }),
-  });
+  return apiV2.post('/content-ideas', { text, format });
 }
 
 export async function deleteContentIdea(id) {
-  return v2(`/content-ideas/${id}`, { method: 'DELETE' });
+  return apiV2.delete(`/content-ideas/${id}`);
 }
 
 export async function runAiAction(action, payload = {}, { provider, model } = {}) {
-  const result = await v3('/ai/run', {
-    method: 'POST',
-    body: JSON.stringify({
-      action,
-      payload,
-      ...(provider ? { provider } : {}),
-      ...(model ? { model } : {}),
-    }),
+  return apiV3.post('/ai/run', {
+    action,
+    payload,
+    ...(provider ? { provider } : {}),
+    ...(model ? { model } : {}),
   });
-  return result;
 }
 
 export const APP_VERSION = '3.0.0';

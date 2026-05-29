@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { fetchGoogleModels } from '../../services/api';
+import { queryKeys } from '../../hooks/queryKeys';
 import AlertBanner from '../ui/AlertBanner';
 import CustomSelect from '../ui/CustomSelect';
 import Icon from '../ui/Icon';
@@ -195,9 +197,6 @@ export default function SettingsPanel() {
   const [form, setForm] = useState(EMPTY_SETTINGS_FORM);
   const [saveMessage, setSaveMessage] = useState(null);
   const [saveError, setSaveError] = useState(null);
-  const [googleLiveModels, setGoogleLiveModels] = useState([]);
-  const [googleModelsLoading, setGoogleModelsLoading] = useState(false);
-  const [googleModelsError, setGoogleModelsError] = useState(null);
 
   const syncForm = useCallback(() => {
     if (!settings) return;
@@ -235,32 +234,16 @@ export default function SettingsPanel() {
 
   const googleKeySaved = isSecretSaved(settings, 'google_api_key');
 
-  useEffect(() => {
-    if (form.ai_provider !== 'google' || !googleKeySaved) {
-      setGoogleLiveModels([]);
-      setGoogleModelsError(null);
-      return;
-    }
-    let cancelled = false;
-    setGoogleModelsLoading(true);
-    setGoogleModelsError(null);
-    fetchGoogleModels()
-      .then((models) => {
-        if (!cancelled) setGoogleLiveModels(models);
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          setGoogleLiveModels([]);
-          setGoogleModelsError(e.message || 'Could not list Gemini models.');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setGoogleModelsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [form.ai_provider, googleKeySaved, settings]);
+  const googleModelsQuery = useQuery({
+    queryKey: queryKeys.googleModels,
+    queryFn: fetchGoogleModels,
+    enabled: form.ai_provider === 'google' && googleKeySaved,
+    staleTime: 5 * 60_000,
+  });
+
+  const googleLiveModels = googleModelsQuery.data ?? [];
+  const googleModelsLoading = googleModelsQuery.isLoading;
+  const googleModelsError = googleModelsQuery.error?.message ?? null;
 
   const modelOptions = useMemo(() => {
     const agent = (agents || []).find((a) => a.id === form.ai_provider);

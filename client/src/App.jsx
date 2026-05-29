@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { queryKeys } from './hooks/queryKeys';
 import './App.css';
 import Sidebar from './components/Sidebar';
 import Icon from './components/ui/Icon';
@@ -128,7 +130,17 @@ function AppShell() {
 }
 
 function AppGate() {
+  const queryClient = useQueryClient();
   const { isAuthenticated, loading, activeWorkspaceId } = useAuth();
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    queryClient.removeQueries({ queryKey: queryKeys.workspace });
+    queryClient.removeQueries({ queryKey: queryKeys.dashboard });
+    queryClient.removeQueries({ queryKey: queryKeys.settingsBundle });
+    queryClient.removeQueries({ queryKey: queryKeys.scraperStatus });
+    queryClient.removeQueries({ queryKey: queryKeys.googleModels });
+  }, [activeWorkspaceId, queryClient]);
 
   if (loading || !isAuthenticated) {
     return <AuthScreen />;

@@ -4,14 +4,40 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
-import { INITIAL_STATE, PIPELINE_STAGES, STAGE_ORDER } from '../data/constants';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { INITIAL_STATE, STAGE_ORDER } from '../data/constants';
 import {
   formatAiErrorMessage,
   isAiErrorContent,
 } from '../utils/aiErrors';
+import {
+  checkHealth,
+  createContentIdea,
+  createOffer,
+  createOutreach,
+  createWeeklyNote,
+  createLead,
+  deleteContentIdea,
+  deleteLead,
+  deleteOffer,
+  deleteOutreach,
+  fetchDashboard,
+  fetchLead,
+  fetchWorkspace,
+  getScraperStatus,
+  runAiAction,
+  runScraper,
+  approveLeads as approveLeadsApi,
+  restoreLead as restoreLeadApi,
+  updateKpiApi,
+  updateLead,
+  updateSettings,
+} from '../services/api';
+import { formToCreatePayload, formToUpdatePayload } from '../utils/leadForm';
+import { queryKeys } from '../hooks/queryKeys';
+import { useSettingsBundle } from '../hooks/useSettingsBundle';
 
 const AI_ACTION_LABELS = {
   daily_brief: 'AI daily brief',
@@ -30,32 +56,6 @@ const INITIAL_AI_MODAL = {
   loading: false,
   error: false,
 };
-import {
-  checkHealth,
-  createContentIdea,
-  createOffer,
-  createOutreach,
-  createWeeklyNote,
-  createLead,
-  deleteContentIdea,
-  deleteLead,
-  deleteOffer,
-  deleteOutreach,
-  fetchAgents,
-  fetchDashboard,
-  fetchLead,
-  fetchSettings,
-  fetchWorkspace,
-  getScraperStatus,
-  runAiAction,
-  runScraper,
-  approveLeads as approveLeadsApi,
-  restoreLead as restoreLeadApi,
-  updateKpiApi,
-  updateLead,
-  updateSettings,
-} from '../services/api';
-import { formToCreatePayload, formToUpdatePayload } from '../utils/leadForm';
 
 const AppContext = createContext(null);
 
@@ -73,150 +73,84 @@ function workspaceToState(workspace) {
 }
 
 export function AppProvider({ children }) {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [state, setState] = useState(INITIAL_STATE);
-  const [dashboard, setDashboard] = useState(null);
-  const [workspaceLoading, setWorkspaceLoading] = useState(true);
-  const [workspaceError, setWorkspaceError] = useState(null);
   const [scraperRunning, setScraperRunning] = useState(false);
-  const [scrapeStatus, setScrapeStatus] = useState(null);
-  const [settings, setSettings] = useState(null);
-  const [settingsLoading, setSettingsLoading] = useState(true);
-  const [settingsRefreshing, setSettingsRefreshing] = useState(false);
   const [settingsSaving, setSettingsSaving] = useState(false);
-  const [settingsError, setSettingsError] = useState(null);
-  const [agents, setAgents] = useState([]);
+  const [aiModal, setAiModal] = useState(INITIAL_AI_MODAL);
+
+  const workspaceQuery = useQuery({
+    queryKey: queryKeys.workspace,
+    queryFn: fetchWorkspace,
+    staleTime: 30_000,
+  });
+
+  const dashboardQuery = useQuery({
+    queryKey: queryKeys.dashboard,
+    queryFn: fetchDashboard,
+    staleTime: 30_000,
+  });
+
+  const settingsBundleQuery = useSettingsBundle();
+
+  const scraperStatusQuery = useQuery({
+    queryKey: queryKeys.scraperStatus,
+    queryFn: getScraperStatus,
+    enabled: scraperRunning,
+    refetchInterval: scraperRunning ? 3000 : false,
+    staleTime: 0,
+  });
+
+  const state = useMemo(() => {
+    if (!workspaceQuery.data) return INITIAL_STATE;
+    return { ...INITIAL_STATE, ...workspaceToState(workspaceQuery.data) };
+  }, [workspaceQuery.data]);
+
+  const dashboard = dashboardQuery.data ?? null;
+
+  const workspaceLoading = workspaceQuery.isLoading || dashboardQuery.isLoading;
+  const workspaceError =
+    workspaceQuery.error?.message ||
+    dashboardQuery.error?.message ||
+    null;
+
+  const settingsLoading = settingsBundleQuery.isLoading;
+  const settingsRefreshing = settingsBundleQuery.isFetching && !settingsBundleQuery.isLoading;
+  const settingsError = settingsBundleQuery.error?.message ?? null;
+  const agents = settingsBundleQuery.data?.agents ?? [];
+  const settings = settingsBundleQuery.data?.settings ?? null;
+  const aiReady = settingsBundleQuery.data?.aiReady ?? false;
   const [aiProvider, setAiProvider] = useState('anthropic');
   const [aiModel, setAiModel] = useState('');
-  const [aiReady, setAiReady] = useState(false);
-  const [aiModal, setAiModal] = useState(INITIAL_AI_MODAL);
-  const refreshInFlightRef = useRef(null);
-  const scrapeRefreshedRef = useRef(false);
-  const scrapePollInFlightRef = useRef(false);
-
-  const refreshSettings = useCallback(async ({ initial = false } = {}) => {
-    setSettingsError(null);
-    if (initial) {
-      setSettingsLoading(true);
-    } else {
-      setSettingsRefreshing(true);
-    }
-    try {
-      const [agentsList, settingsRes] = await Promise.all([
-        fetchAgents(),
-        fetchSettings(),
-      ]);
-      setAgents(agentsList);
-      setSettings(settingsRes.settings ?? {});
-      setAiReady(Boolean(settingsRes.ai_ready));
-      const prov = settingsRes.active_provider || 'anthropic';
-      const mdl = settingsRes.active_model || '';
-      setAiProvider(prov);
-      setAiModel(mdl);
-      return settingsRes;
-    } catch (e) {
-      setSettingsError(e.message || 'Could not load settings');
-      throw e;
-    } finally {
-      if (initial) {
-        setSettingsLoading(false);
-      } else {
-        setSettingsRefreshing(false);
-      }
-    }
-  }, []);
-
-  const refreshWorkspace = useCallback(async () => {
-    if (refreshInFlightRef.current) {
-      return refreshInFlightRef.current;
-    }
-
-    setWorkspaceError(null);
-    const promise = (async () => {
-      const [workspace, dash] = await Promise.all([
-        fetchWorkspace(),
-        fetchDashboard(),
-      ]);
-      setState((s) => ({ ...s, ...workspaceToState(workspace) }));
-      setDashboard(dash);
-      return { workspace, dashboard: dash };
-    })().finally(() => {
-      refreshInFlightRef.current = null;
-    });
-
-    refreshInFlightRef.current = promise;
-    return promise;
-  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      setWorkspaceLoading(true);
-      setSettingsLoading(true);
-      try {
-        if (!cancelled) {
-          await Promise.all([
-            refreshWorkspace(),
-            refreshSettings({ initial: true }),
-          ]);
-        }
-      } catch (e) {
-        if (!cancelled) {
-          const msg = e.message || 'Failed to load workspace. Is the API running?';
-          setWorkspaceError(msg);
-          setSettingsError(msg);
-        }
-      } finally {
-        if (!cancelled) {
-          setWorkspaceLoading(false);
-          setSettingsLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshWorkspace, refreshSettings]);
+    if (!settingsBundleQuery.data) return;
+    setAiProvider(settingsBundleQuery.data.activeProvider);
+    setAiModel(settingsBundleQuery.data.activeModel);
+  }, [settingsBundleQuery.data]);
 
   useEffect(() => {
-    if (!scraperRunning) {
-      scrapeRefreshedRef.current = false;
-      scrapePollInFlightRef.current = false;
-      return undefined;
+    const status = scraperStatusQuery.data;
+    if (!scraperRunning || !status) return;
+    if (!status.running) {
+      setScraperRunning(false);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.workspace });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     }
+  }, [scraperStatusQuery.data, scraperRunning, queryClient]);
 
-    let cancelled = false;
+  const invalidateWorkspace = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.workspace }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard }),
+    ]);
+  }, [queryClient]);
 
-    const poll = async () => {
-      if (cancelled || scrapePollInFlightRef.current) return;
-      scrapePollInFlightRef.current = true;
-      try {
-        const status = await getScraperStatus();
-        if (cancelled) return;
-        setScrapeStatus(status);
-        if (!status.running) {
-          setScraperRunning(false);
-          if (!scrapeRefreshedRef.current) {
-            scrapeRefreshedRef.current = true;
-            await refreshWorkspace();
-          }
-        }
-      } catch {
-        if (!cancelled) setScraperRunning(false);
-      } finally {
-        scrapePollInFlightRef.current = false;
-      }
-    };
+  const refreshWorkspace = useCallback(() => invalidateWorkspace(), [invalidateWorkspace]);
 
-    poll();
-    const interval = setInterval(poll, 3000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [scraperRunning, refreshWorkspace]);
+  const refreshSettings = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.settingsBundle });
+  }, [queryClient]);
 
   const stats = useMemo(() => {
     if (dashboard?.stats) return dashboard.stats;
@@ -235,18 +169,20 @@ export function AppProvider({ children }) {
 
   const addLead = async (form) => {
     const created = await createLead(formToCreatePayload(form));
-    await refreshWorkspace();
+    await invalidateWorkspace();
     return created;
   };
 
   const editLead = async (id, form) => {
     const updated = await updateLead(id, formToUpdatePayload(form));
-    setState((s) => ({
-      ...s,
-      leads: s.leads.map((l) => (l.id === id ? updated : l)),
-    }));
-    const dash = await fetchDashboard();
-    setDashboard(dash);
+    queryClient.setQueryData(queryKeys.workspace, (old) => {
+      if (!old) return old;
+      return {
+        ...old,
+        leads: old.leads.map((l) => (l.id === id ? updated : l)),
+      };
+    });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     return updated;
   };
 
@@ -266,25 +202,25 @@ export function AppProvider({ children }) {
     if (i < 0 || i >= STAGE_ORDER.length - 1) return;
     const stage = STAGE_ORDER[i + 1];
     const updated = await updateLead(id, { stage });
-    await refreshWorkspace();
+    await invalidateWorkspace();
     return updated;
   };
 
   const removeLead = async (id) => {
     await deleteLead(id);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const removeLeads = async (ids) => {
     const unique = [...new Set(ids)].filter(Boolean);
     if (!unique.length) return;
     await Promise.all(unique.map((id) => deleteLead(id)));
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const restoreLead = async (id) => {
     const restored = await restoreLeadApi(id);
-    await refreshWorkspace();
+    await invalidateWorkspace();
     return restored;
   };
 
@@ -311,44 +247,43 @@ export function AppProvider({ children }) {
         : options || {};
     const result = await runScraper(opts);
     setScraperRunning(true);
-    setScrapeStatus(result);
     return result;
   };
 
   const approveLeads = async (ids) => {
     const res = await approveLeadsApi(ids);
-    await refreshWorkspace();
+    await invalidateWorkspace();
     return res;
   };
 
   const addOutreach = async (entry) => {
     await createOutreach(entry);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const removeOutreach = async (id) => {
     await deleteOutreach(id);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const addContentIdea = async (idea) => {
     await createContentIdea(idea.text, idea.format);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const removeContentIdeaById = async (id) => {
     await deleteContentIdea(id);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const addOffer = async (offer) => {
     await createOffer(offer);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const removeOffer = async (id) => {
     await deleteOffer(id);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const updateKpi = async (key, target, actual) => {
@@ -356,23 +291,22 @@ export function AppProvider({ children }) {
     if (target !== '') payload.target = Number(target);
     if (actual !== '') payload.actual = Number(actual);
     await updateKpiApi(key, payload);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const saveWeeklyNote = async (text) => {
     await createWeeklyNote(text);
-    await refreshWorkspace();
+    await invalidateWorkspace();
   };
 
   const saveSettings = async (payload) => {
     setSettingsSaving(true);
     try {
       const res = await updateSettings(payload);
-      await refreshSettings({ initial: false });
-      setAiReady(Boolean(res.ai_ready));
+      await refreshSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.googleModels });
       if (res.active_provider) setAiProvider(res.active_provider);
       if (res.active_model) setAiModel(res.active_model);
-      setSettings(res.settings ?? {});
       return res;
     } finally {
       setSettingsSaving(false);
@@ -404,7 +338,7 @@ export function AppProvider({ children }) {
         model: aiModel || undefined,
       });
       if (result.persisted) {
-        await refreshWorkspace();
+        await invalidateWorkspace();
       }
 
       let displayContent = result.content;
@@ -512,7 +446,7 @@ export function AppProvider({ children }) {
     leadsLoading: workspaceLoading,
     leadsError: workspaceError,
     scraperRunning,
-    scrapeStatus,
+    scrapeStatus: scraperStatusQuery.data ?? null,
     refreshWorkspace,
     refreshLeads: refreshWorkspace,
     triggerScraper,
