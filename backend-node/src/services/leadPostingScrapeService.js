@@ -4,7 +4,7 @@ import {
 } from '../utils/jobLeadParse.js';
 import { isCategoryListingUrl, shouldScrapeJobUrl } from '../utils/jobUrlUtils.js';
 import { isListingPageLead } from '../utils/jobListingExtract.js';
-import { enrichFromScrape, enrichFromTextExport } from './jobEnrichmentService.js';
+import { enrichFromScrapeExport, enrichFromTextExport } from './jobEnrichmentService.js';
 
 /**
  * Scrape a single job posting URL and return DB update fields.
