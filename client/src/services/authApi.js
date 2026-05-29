@@ -1,10 +1,12 @@
 import { formatAiErrorMessage } from '../utils/aiErrors';
+import { getApiBaseUrl } from './apiConfig';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-const AUTH_BASE = `${API_BASE}/auth`;
+function authBase() {
+  return `${getApiBaseUrl()}/auth`;
+}
 
 async function authRequest(path, options = {}) {
-  const res = await fetch(`${AUTH_BASE}${path}`, {
+  const res = await fetch(`${authBase()}${path}`, {
     headers: { 'Content-Type': 'application/json', ...options.headers },
     ...options,
   });

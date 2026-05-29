@@ -1,8 +1,17 @@
 import { formatAiErrorMessage } from '../utils/aiErrors';
+import { getApiBaseUrl } from './apiConfig';
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
-const V2_BASE = `${API_BASE}/v2`;
-const V3_BASE = `${API_BASE}/v3`;
+function apiBase() {
+  return getApiBaseUrl();
+}
+
+function v2Base() {
+  return `${apiBase()}/v2`;
+}
+
+function v3Base() {
+  return `${apiBase()}/v3`;
+}
 
 let authToken = null;
 let workspaceId = null;
@@ -24,7 +33,7 @@ function buildHeaders(extra = {}) {
   return headers;
 }
 
-async function request(path, options = {}, base = API_BASE) {
+async function request(path, options = {}, base = apiBase()) {
   const res = await fetch(`${base}${path}`, {
     headers: buildHeaders(options.headers),
     ...options,
@@ -51,11 +60,11 @@ async function request(path, options = {}, base = API_BASE) {
 }
 
 function v2(path, options) {
-  return request(path, options, V2_BASE);
+  return request(path, options, v2Base());
 }
 
 function v3(path, options) {
-  return request(path, options, V3_BASE);
+  return request(path, options, v3Base());
 }
 
 // —— v1 leads & scraper (unchanged paths) ——

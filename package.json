@@ -8,8 +8,12 @@
     "venv": "cd backend && python -m venv venv",
     "install:backend": "cd backend && python -m venv venv && venv\\Scripts\\python -m pip install -r requirements.txt && venv\\Scripts\\python -m playwright install chromium",
     "install:frontend": "cd client && npm install",
+    "install:backend-node": "cd backend-node && npm install",
     "dev": "concurrently --names backend,frontend --prefix-colors blue,green \"npm run dev:backend\" \"npm run dev:frontend\"",
     "dev:backend": "cd backend && venv\\Scripts\\python -m uvicorn src.api.app:app --reload --host 0.0.0.0 --port 8001",
+    "dev:backend:node": "cd backend-node && npm run dev",
+    "dev:backend:python": "npm run dev:backend",
+    "dev:all": "concurrently --names py,node,web --prefix-colors blue,magenta,green \"npm run dev:backend:python\" \"npm run dev:backend:node\" \"npm run dev:frontend\"",
     "dev:frontend": "cd client && npm run dev",
     "start": "npm run dev"
   },

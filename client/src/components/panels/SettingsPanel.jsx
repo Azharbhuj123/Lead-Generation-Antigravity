@@ -7,6 +7,7 @@ import PageHeader from '../ui/PageHeader';
 import Spinner from '../ui/Spinner';
 import { SettingsPageSkeleton } from '../ui/PageSkeleton';
 import { useApp } from '../../context/AppContext';
+import BackendSection from '../settings/BackendSection';
 import WorkspaceSection from '../settings/WorkspaceSection';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 
@@ -392,6 +393,7 @@ export default function SettingsPanel() {
       />
 
       <div className="settings-layout">
+        <BackendSection />
         <WorkspaceSection />
 
         {settingsError && (
