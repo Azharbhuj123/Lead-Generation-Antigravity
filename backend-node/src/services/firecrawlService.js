@@ -4,6 +4,8 @@ import {
 } from '../data/firecrawlPlatforms.js';
 
 import { externalFetch } from '../utils/externalFetch.js';
+import { isCategoryListingUrl } from '../utils/jobUrlUtils.js';
+import { enrichScrapedLeads } from './jobEnrichmentService.js';
 
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
 
@@ -31,17 +33,20 @@ function mapItemToLead(item, keyword, platformName) {
 
   if (!url && !title) return null;
 
+  const finalUrl =
+    url ||
+    `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs USA`)}`;
+
   return {
-    url:
-      url ||
-      `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs USA`)}`,
+    url: finalUrl,
     title: String(title).trim().slice(0, 200),
     company: item.metadata?.siteName || item.metadata?.ogSiteName || platformName,
     description: String(description).trim(),
     platform: platformName,
-    category: 'job',
+    category: isCategoryListingUrl(finalUrl) ? 'listing' : 'job',
     skills: keyword,
     country: 'United States',
+    _needsScrape: Boolean(url && !isCategoryListingUrl(url)),
   };
 }
 
@@ -97,7 +102,7 @@ export async function searchFirecrawlJobs(
   keywords,
   apiKey,
   platformIds,
-  { limitPerQuery = 8, maxTotal = 48 } = {}
+  { limitPerQuery = 8, maxTotal = 48, enrich = true, maxScrapes = 15 } = {}
 ) {
   if (!apiKey?.trim()) return [];
 
@@ -132,7 +137,14 @@ export async function searchFirecrawlJobs(
     })
   );
 
-  return dedupeLeads(results.flat(), maxTotal);
+  let leads = dedupeLeads(results.flat(), maxTotal);
+
+  if (enrich && apiKey?.trim() && leads.length) {
+    leads = await enrichScrapedLeads(leads, apiKey, { maxScrapes, maxCategoryExpands: 2 });
+    leads = dedupeLeads(leads, maxTotal + 24);
+  }
+
+  return leads.map(({ _needsScrape, ...rest }) => rest);
 }
 
 /** @deprecated Use searchFirecrawlJobs with platformIds from sources */

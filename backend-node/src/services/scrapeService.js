@@ -4,6 +4,8 @@ import { parseScrapeSources } from '../data/settingsCatalog.js';
 import { getEnabledFirecrawlPlatformIds } from '../data/firecrawlPlatforms.js';
 import { mergeScrapeSourcesForRun } from '../data/scrapeSources.js';
 import { searchFirecrawlJobs } from './firecrawlService.js';
+import { enrichScrapedLeads } from './jobEnrichmentService.js';
+import { mergeParsedIntoLead, parseJobListingText } from '../utils/jobListingParser.js';
 import { htmlToPlainText } from '../utils/textClean.js';
 
 const REMOTEOK_URL = 'https://remoteok.com/api';
@@ -47,23 +49,50 @@ function normalizeLead(raw) {
   const title = raw.title || 'Untitled';
   const description = htmlToPlainText(raw.description || '', 4000);
   const budgetValue = Number(raw.budget_value || 0);
+  const parsed =
+    raw.contact_email || raw.tech_stack
+      ? raw
+      : parseJobListingText(description, { platform: raw.platform, title });
+  const merged = mergeParsedIntoLead(
+    {
+      url: raw.url || '',
+      title,
+      name: raw.contact_name || raw.company || title,
+      platform: raw.platform || 'Web',
+      company: raw.company || '',
+      description,
+      skills: raw.skills || '',
+      country: raw.country || 'Remote',
+      notes: raw.notes || '',
+    },
+    parsed
+  );
+
+  const finalBudget = Number(merged.budget_value || budgetValue) || budgetValue;
+
   return {
-    url: raw.url || '',
-    title,
-    name: raw.company || title,
+    url: merged.url || '',
+    title: merged.title || title,
+    name: merged.contact_name || merged.company || title,
     platform: raw.platform || 'Web',
-    company: raw.company || '',
-    description,
-    role: `${raw.platform || 'Web'} · ${raw.company || 'Lead'}`,
+    company: merged.company || raw.company || '',
+    description: merged.description || description,
+    role: `${raw.platform || 'Web'} · ${merged.company || merged.contact_name || 'Lead'}`,
     stage: 'New',
-    value: budgetValue,
-    budget_value: budgetValue,
+    value: finalBudget,
+    budget_value: finalBudget,
     country: raw.country || 'Remote',
-    notes: htmlToPlainText(description, 500),
-    ai_score: scoreLead(`${title} ${description}`, budgetValue),
+    notes: merged.notes || htmlToPlainText(description, 500),
+    ai_score: scoreLead(`${title} ${merged.description || description}`, finalBudget),
     category: raw.category || null,
     urgency: raw.urgency || null,
-    skills: raw.skills || '',
+    skills: merged.tech_stack || merged.skills || raw.skills || '',
+    contact_email: merged.contact_email || '',
+    contact_phone: merged.contact_phone || '',
+    contact_name: merged.contact_name || '',
+    pay_range: merged.pay_range || '',
+    job_duration: merged.job_duration || '',
+    tech_stack: merged.tech_stack || '',
     proposal_sent: 'No',
     follow_up: '',
     review_status: 'pending',
@@ -161,7 +190,11 @@ export async function runScrapeWorkflow(
   const fcPlatforms = getEnabledFirecrawlPlatformIds(sources);
   if (fcPlatforms.length && fcKey) {
     scrapeTasks.push(
-      searchFirecrawlJobs(terms, fcKey, fcPlatforms, { limitPerQuery: 8, maxTotal: 48 })
+      searchFirecrawlJobs(terms, fcKey, fcPlatforms, {
+        limitPerQuery: 8,
+        maxTotal: 48,
+        enrich: false,
+      })
     );
   } else if (fcPlatforms.length && !fcKey) {
     errors.push(
@@ -181,10 +214,21 @@ export async function runScrapeWorkflow(
     else errors.push(j.reason?.message || 'Unknown scrape error');
   }
 
-  const filtered = uniqueByUrlAndTitle(all).filter((lead) => {
-    const hay = `${lead.title} ${lead.description} ${lead.company} ${lead.skills || ''}`;
+  let filtered = uniqueByUrlAndTitle(all).filter((lead) => {
+    const hay = `${lead.title} ${lead.description} ${lead.company} ${lead.skills || ''} ${lead.tech_stack || ''}`;
     return matchesKeyword(hay, terms);
   });
+
+  if (filtered.length) {
+    filtered = await enrichScrapedLeads(filtered, fcKey || '', {
+      maxScrapes: fcKey ? 18 : 0,
+      maxCategoryExpands: fcKey ? 3 : 0,
+    });
+    filtered = uniqueByUrlAndTitle(filtered).filter((lead) => {
+      const hay = `${lead.title} ${lead.description} ${lead.company} ${lead.skills || ''} ${lead.tech_stack || ''}`;
+      return matchesKeyword(hay, terms);
+    });
+  }
 
   let newLeads = 0;
   const pendingLeadIds = [];

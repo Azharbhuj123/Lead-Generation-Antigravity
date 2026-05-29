@@ -221,7 +221,7 @@ export default function ScrapeLeadsModal({
                 'Pick platforms (LinkedIn, Upwork, Indeed, job boards, and more), then keywords. New leads stay pending until you approve them.'}
               {step === 'running' &&
                 (scrapeStatus?.message ||
-                  'Searching listings. Firecrawl platforms may take a few minutes.')}
+                  'Searching listings and opening job pages for descriptions, pay, tech stack, and contact details. This may take a few minutes.')}
               {step === 'review' &&
                 'Approve leads to add them to your pipeline, or reject to move them to deleted (removed after 24 hours).'}
             </p>
@@ -472,6 +472,8 @@ export default function ScrapeLeadsModal({
                         </div>
                         <p className="scrape-review-meta">
                           {[lead.company, lead.country].filter(Boolean).join(' · ')}
+                          {lead.pay_range && <span> · {lead.pay_range}</span>}
+                          {lead.job_duration && <span> · {lead.job_duration}</span>}
                           {lead.ai_score > 0 && (
                             <span className="lead-score-pill score-mid">
                               {' '}
@@ -482,6 +484,23 @@ export default function ScrapeLeadsModal({
                             <span> · {formatValue(lead.budget_value)}</span>
                           )}
                         </p>
+                        {(lead.contact_email || lead.tech_stack) && (
+                          <p className="scrape-review-contact">
+                            {lead.contact_email && (
+                              <a
+                                href={`mailto:${lead.contact_email}`}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {lead.contact_email}
+                              </a>
+                            )}
+                            {lead.tech_stack && (
+                              <span className="scrape-review-tech">
+                                {toPlainTextPreview(lead.tech_stack, 72)}
+                              </span>
+                            )}
+                          </p>
+                        )}
                         {(lead.description || lead.notes) && (
                           <p className="scrape-review-snippet">
                             {toPlainTextPreview(lead.description || lead.notes, 160)}

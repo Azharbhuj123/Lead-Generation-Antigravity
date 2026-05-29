@@ -48,6 +48,12 @@ function rowToApi(row) {
     skills: row.skills,
     budget_value: Number(row.budget_value || row.value || 0),
     country: row.country || 'Remote',
+    contact_email: row.contact_email || '',
+    contact_phone: row.contact_phone || '',
+    contact_name: row.contact_name || '',
+    pay_range: row.pay_range || '',
+    job_duration: row.job_duration || '',
+    tech_stack: row.tech_stack || '',
     proposal_sent: row.proposal_sent || 'No',
     follow_up: row.follow_up || '',
     date_added: dateAdded ? new Date(dateAdded).toISOString() : null,
@@ -214,8 +220,9 @@ export class TenantDatabase {
       `INSERT INTO leads (
         workspace_id, url, title, name, platform, company, description,
         role, stage, value, notes, ai_score, category, urgency, skills,
-        budget_value, country, proposal_sent, follow_up, review_status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+        budget_value, country, proposal_sent, follow_up, review_status,
+        contact_email, contact_phone, contact_name, pay_range, job_duration, tech_stack
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
       RETURNING *`,
       [
         this.workspaceId,
@@ -238,6 +245,12 @@ export class TenantDatabase {
         data.proposal_sent || 'No',
         data.follow_up || '',
         data.review_status || REVIEW_APPROVED,
+        data.contact_email || '',
+        data.contact_phone || '',
+        data.contact_name || '',
+        data.pay_range || '',
+        data.job_duration || '',
+        data.tech_stack || '',
       ]
     );
     await this.syncKpiLeadsCount();
@@ -261,6 +274,7 @@ export class TenantDatabase {
       'name', 'role', 'stage', 'value', 'notes', 'title', 'platform', 'company',
       'description', 'ai_score', 'category', 'urgency', 'skills', 'url',
       'budget_value', 'country', 'proposal_sent', 'follow_up',
+      'contact_email', 'contact_phone', 'contact_name', 'pay_range', 'job_duration', 'tech_stack',
     ]);
     const fields = Object.entries(updates).filter(([k]) => allowed.has(k));
     if (!fields.length) return this.getLead(id);

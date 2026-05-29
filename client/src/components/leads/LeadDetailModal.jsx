@@ -78,7 +78,19 @@ export default function LeadDetailModal({
             <DetailRow label="Role / ICP">{lead.role}</DetailRow>
             <DetailRow label="Title">{lead.title}</DetailRow>
             <DetailRow label="Company">{lead.company}</DetailRow>
-            <DetailRow label="Skills">{lead.skills}</DetailRow>
+            <DetailRow label="Skills">{lead.skills || lead.tech_stack}</DetailRow>
+            <DetailRow label="Tech stack">{lead.tech_stack}</DetailRow>
+            <DetailRow label="Pay / budget">{lead.pay_range}</DetailRow>
+            <DetailRow label="Duration">{lead.job_duration}</DetailRow>
+            <DetailRow label="Contact">{lead.contact_name}</DetailRow>
+            <DetailRow label="Email">
+              {lead.contact_email ? (
+                <a href={`mailto:${lead.contact_email}`} className="lead-detail-link">
+                  {lead.contact_email}
+                </a>
+              ) : null}
+            </DetailRow>
+            <DetailRow label="Phone">{lead.contact_phone}</DetailRow>
             <DetailRow label="Notes">{toPlainText(lead.notes)}</DetailRow>
             <DetailRow label="Description">
               <span className="lead-detail-block">

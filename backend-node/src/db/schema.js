@@ -33,6 +33,12 @@ export async function ensureTenantSchema(runQuery) {
     ['follow_up', "TEXT DEFAULT ''"],
     ['review_status', "TEXT DEFAULT 'approved'"],
     ['deleted_at', 'TIMESTAMPTZ'],
+    ['contact_email', 'TEXT DEFAULT \'\''],
+    ['contact_phone', 'TEXT DEFAULT \'\''],
+    ['contact_name', 'TEXT DEFAULT \'\''],
+    ['pay_range', 'TEXT DEFAULT \'\''],
+    ['job_duration', 'TEXT DEFAULT \'\''],
+    ['tech_stack', 'TEXT DEFAULT \'\''],
   ];
   for (const [name, typedef] of leadCols) {
     await runQuery(`ALTER TABLE leads ADD COLUMN IF NOT EXISTS ${name} ${typedef}`);

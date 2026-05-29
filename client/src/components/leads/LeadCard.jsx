@@ -138,6 +138,25 @@ export default function LeadCard({
         <p className="lead-card-meta-line">
           {[lead.role, lead.company].filter(Boolean).join(' · ') || 'No role set'}
         </p>
+        {(lead.contact_email || lead.pay_range || lead.tech_stack) && (
+          <p className="lead-card-contact-line">
+            {lead.contact_email && (
+              <a
+                href={`mailto:${lead.contact_email}`}
+                className="lead-card-email"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {lead.contact_email}
+              </a>
+            )}
+            {lead.pay_range && (
+              <span className="lead-card-pay">{lead.pay_range}</span>
+            )}
+            {lead.tech_stack && (
+              <span className="lead-card-tech">{toPlainTextPreview(lead.tech_stack, 48)}</span>
+            )}
+          </p>
+        )}
         {(lead.notes || lead.description) && (
           <p className="lead-card-snippet">
             {toPlainTextPreview(lead.notes || lead.description, 100)}
