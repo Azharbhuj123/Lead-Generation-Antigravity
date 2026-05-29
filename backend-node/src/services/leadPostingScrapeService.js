@@ -1,7 +1,9 @@
 import {
   dedupeJobSkillsFields,
+  pickBestJobTitle,
   resolveJobDisplayFields,
 } from '../utils/jobLeadParse.js';
+import { isJunkDescription, markdownToPlainText } from '../utils/textClean.js';
 import { isCategoryListingUrl, shouldScrapeJobUrl } from '../utils/jobUrlUtils.js';
 import { isListingPageLead } from '../utils/jobListingExtract.js';
 import { enrichFromScrapeExport, enrichFromTextExport } from './jobEnrichmentService.js';
@@ -49,18 +51,40 @@ export async function scrapeLeadPostingDetails(lead, apiKey) {
 
   const budget = Number(enriched.budget_value) || 0;
 
+  const title =
+    pickBestJobTitle(
+      [display.jobTitle, enriched.title, lead.title, lead.name],
+      lead.platform || enriched.platform
+    ) || display.jobTitle;
+
+  let description = markdownToPlainText(enriched.description || '', 4000);
+  if (isJunkDescription(description)) {
+    description = !isJunkDescription(lead.description)
+      ? markdownToPlainText(lead.description, 4000)
+      : '';
+  }
+
+  const displayFinal = resolveJobDisplayFields({
+    title,
+    name: title,
+    company: display.employer || enriched.company,
+    platform: lead.platform || enriched.platform,
+    contact_name: enriched.contact_name,
+    url: enriched.url || url,
+  });
+
   return {
-    title: display.jobTitle,
-    name: display.displayName,
-    company: display.employer,
-    role: display.role,
-    description: enriched.description || lead.description,
+    title: displayFinal.jobTitle,
+    name: displayFinal.displayName,
+    company: displayFinal.employer,
+    role: displayFinal.role,
+    description,
     notes: fields.notes,
     skills: fields.skills,
     tech_stack: fields.tech_stack,
     contact_email: enriched.contact_email || '',
     contact_phone: enriched.contact_phone || '',
-    contact_name: enriched.contact_name || display.contact_name,
+    contact_name: enriched.contact_name || displayFinal.contact_name,
     pay_range: enriched.pay_range || '',
     job_duration: enriched.job_duration || '',
     budget_value: budget,

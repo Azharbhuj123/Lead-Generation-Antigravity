@@ -1,13 +1,17 @@
+import { markdownToPlainText } from './textClean.js';
 const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g;
 const PHONE_RE =
   /(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b/g;
 
 const PAY_PATTERNS = [
-  /\$[\d,]+(?:\.\d{2})?\s*(?:\/\s*hr|\/hr|per hour|hourly)/gi,
-  /\$[\d,]+(?:\.\d{2})?\s*(?:\/\s*mo|\/month|per month)/gi,
+  /\$[\d,]+(?:\.\d{2})?\s*[-–]\s*\$[\d,]+(?:\.\d{2})?\s*(?:a year|per year|an hour|per hour|\/yr|\/hr)/gi,
+  /\$[\d,]+(?:\.\d{2})?\s*(?:\/\s*hr|\/hr|per hour|hourly|an hour)/gi,
+  /\$[\d,]+(?:\.\d{2})?\s*(?:\/\s*mo|\/month|per month|a month)/gi,
   /\$[\d,]+(?:\.\d{2})?\s*(?:k|K)\b/g,
-  /(?:budget|pay|rate|compensation)[:\s]*\$[\d,]+(?:\.\d{2})?[^.\n]*/gi,
+  /(?:from|up to)\s+\$[\d,]+(?:\.\d{2})?[^.\n]*/gi,
+  /(?:budget|pay|rate|compensation|salary)[:\s]*\$[\d,]+(?:\.\d{2})?[^.\n]*/gi,
   /(?:hourly|fixed)[- ]?price[:\s]*\$[\d,]+[^.\n]*/gi,
+  /(?:estimated pay|pay estimate)[:\s]*[^\n$]{0,30}\$[\d,]+[^.\n]*/gi,
 ];
 
 const DURATION_PATTERNS = [
@@ -163,7 +167,7 @@ export function parseJobListingText(text, { platform = '', title = '' } = {}) {
     job_duration,
     tech_stack,
     budget_value,
-    description: body.slice(0, 4000),
+    description: markdownToPlainText(body, 4000),
   };
 }
 
@@ -207,7 +211,10 @@ export function mergeParsedIntoLead(lead, parsed) {
     tech_stack: parsed.tech_stack || lead.tech_stack || '',
     skills: parsed.tech_stack || lead.skills || '',
     budget_value: parsed.budget_value || lead.budget_value || 0,
-    description: parsed.description || lead.description || '',
+    description:
+      markdownToPlainText(parsed.description || lead.description || '', 4000) ||
+      lead.description ||
+      '',
     company,
     notes,
   };

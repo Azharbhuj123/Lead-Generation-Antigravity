@@ -1,10 +1,30 @@
 /**
  * Strip HTML from scraped job descriptions for safe display.
  */
+function stripMarkdownArtifacts(raw) {
+  return String(raw)
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/!\[\]\(\)/g, '')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/(\*|_)(.*?)\1/g, '$2')
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line.length > 0 && !/^!\[\]/.test(line))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function toPlainText(value) {
   if (value == null) return '';
-  const raw = String(value).trim();
+  let raw = String(value).trim();
   if (!raw) return '';
+
+  if (/!\[[^\]]*\]\(|^#{1,6}\s/m.test(raw)) {
+    return stripMarkdownArtifacts(raw);
+  }
 
   if (!/<[a-z][\s\S]*>/i.test(raw)) {
     return raw;

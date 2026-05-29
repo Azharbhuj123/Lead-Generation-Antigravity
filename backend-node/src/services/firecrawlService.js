@@ -9,8 +9,12 @@ import { isSearchListingTitle } from '../utils/jobListingExtract.js';
 import {
   companyFromJobUrl,
   isPlatformName,
+  isPlatformOnlyTitle,
   parseTitleAndCompany,
+  pickBestJobTitle,
+  stripJobBoardSuffix,
 } from '../utils/jobLeadParse.js';
+import { markdownToPlainText } from '../utils/textClean.js';
 import { enrichScrapedLeads } from './jobEnrichmentService.js';
 
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
@@ -45,7 +49,8 @@ function mapItemToLead(item, keyword, platformName) {
     url ||
     `https://www.google.com/search?q=${encodeURIComponent(`${keyword} remote jobs USA`)}`;
 
-  const parsed = parseTitleAndCompany(String(rawTitle).trim());
+  const cleanedTitle = stripJobBoardSuffix(String(rawTitle).trim());
+  const parsed = parseTitleAndCompany(cleanedTitle);
   let company =
     companyFromJobUrl(finalUrl, platformName) ||
     item.metadata?.company ||
@@ -57,7 +62,13 @@ function mapItemToLead(item, keyword, platformName) {
   }
   if (isPlatformName(company, platformName)) company = '';
 
-  const jobTitle = parsed.jobTitle || String(rawTitle).trim();
+  const jobTitle =
+    pickBestJobTitle([parsed.jobTitle, cleanedTitle], platformName) ||
+    parsed.jobTitle ||
+    cleanedTitle;
+  if (isPlatformOnlyTitle(jobTitle, platformName)) {
+    return null;
+  }
   const listing =
     isCategoryListingUrl(finalUrl) ||
     isSearchListingTitle(jobTitle) ||
@@ -70,7 +81,7 @@ function mapItemToLead(item, keyword, platformName) {
     title: jobTitle.slice(0, 200),
     name: jobTitle.slice(0, 200),
     company: company.slice(0, 120),
-    description: String(description).trim(),
+    description: markdownToPlainText(String(description).trim(), 4000),
     platform: platformName,
     category: listing ? 'listing' : 'job',
     skills: '',

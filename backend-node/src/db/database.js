@@ -1,6 +1,6 @@
 import { getPool } from './pool.js';
 import { bootstrapTenancySchema } from './tenancy.js';
-import { htmlToPlainText } from '../utils/textClean.js';
+import { htmlToPlainText, markdownToPlainText } from '../utils/textClean.js';
 import { encryptValue, decryptValue, maskSecret } from '../utils/secureStore.js';
 import {
   ALL_SETTING_KEYS,
@@ -26,6 +26,15 @@ function tsMs(dt) {
   return d.getTime();
 }
 
+function sanitizeLeadDescription(text, maxLength = 4000) {
+  const raw = String(text || '');
+  if (!raw) return '';
+  if (/!\[[^\]]*\]\(|^#{1,6}\s/m.test(raw)) {
+    return markdownToPlainText(raw, maxLength);
+  }
+  return htmlToPlainText(raw, maxLength);
+}
+
 function rowToApi(row) {
   const dateAdded = row.date_added;
   const addedMs = dateAdded ? tsMs(dateAdded) : Date.now();
@@ -41,7 +50,7 @@ function rowToApi(row) {
     platform: row.platform,
     title: row.title,
     company: row.company,
-    description: htmlToPlainText(row.description, 4000),
+    description: sanitizeLeadDescription(row.description, 4000),
     ai_score: row.ai_score || 0,
     category: row.category,
     urgency: row.urgency,

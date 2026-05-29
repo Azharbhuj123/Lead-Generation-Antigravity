@@ -10,13 +10,40 @@ import {
 } from '../utils/jobListingExtract.js';
 import {
   companyFromJobUrl,
+  extractTitleFromJobMarkdown,
+  isPlatformOnlyTitle,
   parseTitleAndCompany,
+  pickBestJobTitle,
+  stripJobBoardSuffix,
 } from '../utils/jobLeadParse.js';
 import { mergeParsedIntoLead, parseJobListingText } from '../utils/jobListingParser.js';
+import { isJunkDescription, markdownToPlainText } from '../utils/textClean.js';
 
 const FIRECRAWL_API = 'https://api.firecrawl.dev/v1';
 
+const PLATFORM_LABELS = {
+  indeed: 'Indeed',
+  linkedin: 'LinkedIn',
+  upwork: 'Upwork',
+  weworkremotely: 'We Work Remotely',
+  flexjobs: 'FlexJobs',
+};
+
+function resolvePlatformName(lead) {
+  if (lead.platform) return lead.platform;
+  const id = detectPlatformFromUrl(lead.url);
+  return (id && PLATFORM_LABELS[id]) || 'Web';
+}
+
 async function firecrawlScrapeUrl(url, apiKey) {
+  let host = '';
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    /* ignore */
+  }
+  const isIndeed = host.includes('indeed.');
+
   const res = await externalFetch(`${FIRECRAWL_API}/scrape`, {
     method: 'POST',
     headers: {
@@ -26,8 +53,9 @@ async function firecrawlScrapeUrl(url, apiKey) {
     body: JSON.stringify({
       url,
       formats: ['markdown'],
-      onlyMainContent: true,
+      onlyMainContent: !isIndeed,
       timeout: 55000,
+      ...(isIndeed ? { waitFor: 3000 } : {}),
     }),
   });
 
@@ -63,39 +91,79 @@ export async function enrichFromScrapeExport(lead, apiKey) {
   return enrichFromScrape(lead, apiKey);
 }
 
-function resolveScrapedTitle(metadata, markdown, fallback) {
-  const metaTitle = metadata?.title || metadata?.ogTitle || '';
-  if (metaTitle && !isListingPageLead({ title: metaTitle })) {
+function resolveScrapedTitle(metadata, markdown, fallback, platform) {
+  const metaCandidates = [metadata?.title, metadata?.ogTitle]
+    .map((t) => stripJobBoardSuffix(t))
+    .filter(Boolean);
+
+  for (const metaTitle of metaCandidates) {
+    if (isListingPageLead({ title: metaTitle }) || isPlatformOnlyTitle(metaTitle, platform)) {
+      continue;
+    }
     const parsed = parseTitleAndCompany(metaTitle);
-    return parsed.jobTitle || metaTitle;
+    const job = parsed.jobTitle || metaTitle;
+    if (job && !isPlatformOnlyTitle(job, platform)) return job;
   }
+
+  const fromMd = extractTitleFromJobMarkdown(markdown, platform);
+  if (fromMd) return fromMd;
+
+  const picked = pickBestJobTitle([fallback, leadTitleFromMarkdownH1(markdown)], platform);
+  if (picked) return picked;
+
+  const fb = stripJobBoardSuffix(fallback);
+  if (fb && !isPlatformOnlyTitle(fb, platform) && !isListingPageLead({ title: fb })) return fb;
+  return '';
+}
+
+function leadTitleFromMarkdownH1(markdown) {
   const h1 = markdown.match(/^#\s+(.+)$/m);
-  if (h1?.[1] && !isListingPageLead({ title: h1[1] })) return h1[1].trim();
-  return fallback;
+  if (h1?.[1] && !isListingPageLead({ title: h1[1] })) {
+    return stripJobBoardSuffix(h1[1].trim());
+  }
+  return '';
 }
 
 async function enrichFromScrape(lead, apiKey) {
+  const platform = resolvePlatformName(lead);
+
   const { markdown, metadata } = await firecrawlScrapeUrl(lead.url, apiKey);
-  const rawTitle = resolveScrapedTitle(metadata, markdown, lead.title);
-  const parsed = parseTitleAndCompany(rawTitle);
+  const rawTitle = resolveScrapedTitle(metadata, markdown, lead.title, platform);
+  const parsed = parseTitleAndCompany(rawTitle || lead.title || '');
   const company =
-    companyFromJobUrl(lead.url, lead.platform) ||
+    companyFromJobUrl(lead.url, platform) ||
     parsed.company ||
     lead.company ||
     '';
 
+  const jobTitle =
+    pickBestJobTitle(
+      [parsed.jobTitle, rawTitle, extractTitleFromJobMarkdown(markdown, platform), lead.title],
+      platform
+    ) || 'Job opening';
+
   const parsedFields = parseJobListingText(markdown, {
-    platform: lead.platform,
-    title: parsed.jobTitle || rawTitle,
+    platform,
+    title: jobTitle,
   });
+
+  let description = markdownToPlainText(markdown, 4000);
+  if (isJunkDescription(description)) {
+    const fromParsed = markdownToPlainText(parsedFields.description, 4000);
+    description = !isJunkDescription(fromParsed)
+      ? fromParsed
+      : !isJunkDescription(lead.description)
+        ? markdownToPlainText(lead.description, 4000)
+        : '';
+  }
 
   return mergeParsedIntoLead(
     {
       ...lead,
-      title: parsed.jobTitle || rawTitle,
-      name: parsed.jobTitle || rawTitle,
+      title: jobTitle.slice(0, 200),
+      name: jobTitle.slice(0, 200),
       company: company.slice(0, 120),
-      description: markdown.slice(0, 4000),
+      description,
       category: 'job',
       source_markdown: undefined,
     },
