@@ -23,6 +23,23 @@ export function getStatusBadgeClass(status) {
   return STATUS_BADGE_MAP[status] || 'badge-gray';
 }
 
+/** Agent catalog models may be strings or { id, label } from the API. */
+export function normalizeAgentModel(entry) {
+  if (!entry) return { id: '', label: '' };
+  if (typeof entry === 'string') {
+    return { id: entry, label: entry };
+  }
+  const id = entry.id ?? entry.value ?? '';
+  const label = entry.label ?? entry.name ?? id;
+  return { id: String(id), label: String(label || id) };
+}
+
+export function normalizeAgentModels(models) {
+  return (models || [])
+    .map(normalizeAgentModel)
+    .filter((m) => m.id);
+}
+
 export function formatValue(value) {
   return value ? `$${Number(value).toLocaleString()}` : '—';
 }

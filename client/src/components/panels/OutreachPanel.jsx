@@ -57,21 +57,21 @@ function channelIcon(channel) {
   return 'mail';
 }
 
-function LogStatusSelect({ value, onChange, id }) {
+function statusToneClass(status) {
+  return getStatusBadgeClass(status).replace('badge-', '');
+}
+
+function LogStatusSelect({ value, onChange }) {
+  const tone = statusToneClass(value);
   return (
-    <select
-      id={id}
-      className="outreach-log-status-select"
+    <CustomSelect
+      size="sm"
+      className={`outreach-log-status-select outreach-status-${tone}`}
+      label="Status"
       value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label="Update outreach status"
-    >
-      {LOG_STATUSES.map((s) => (
-        <option key={s.value} value={s.value}>
-          {s.label}
-        </option>
-      ))}
-    </select>
+      onChange={onChange}
+      options={LOG_STATUSES}
+    />
   );
 }
 
@@ -492,11 +492,6 @@ export default function OutreachPanel() {
                       </time>
                     </div>
                     <div className="outreach-log-row-actions">
-                      <span className="outreach-log-status-badge">
-                        <Badge variant={getStatusBadgeClass(o.status).replace('badge-', '')}>
-                          {o.status}
-                        </Badge>
-                      </span>
                       <IconButton
                         icon="trash"
                         label={`Remove outreach to ${o.name}`}
@@ -506,11 +501,7 @@ export default function OutreachPanel() {
                     </div>
                   </div>
                   <div className="outreach-log-status-row">
-                    <label className="outreach-log-status-label" htmlFor={`outreach-status-${o.id}`}>
-                      Status
-                    </label>
                     <LogStatusSelect
-                      id={`outreach-status-${o.id}`}
                       value={o.status}
                       onChange={(v) => patchOutreach(o.id, { status: v })}
                     />

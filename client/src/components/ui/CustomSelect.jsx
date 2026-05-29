@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 
 export default function CustomSelect({
@@ -17,7 +17,12 @@ export default function CustomSelect({
   const listRef = useRef(null);
   const triggerId = useId();
 
-  const selected = options.find((o) => o.value === value);
+  const normalizedOptions = useMemo(
+    () =>
+      options.filter((o) => o != null && o.value != null && o.value !== ''),
+    [options]
+  );
+  const selected = normalizedOptions.find((o) => o.value === value);
   const displayLabel = selected?.label ?? placeholder;
 
   useEffect(() => {
@@ -36,9 +41,9 @@ export default function CustomSelect({
       setHighlightIndex(-1);
       return;
     }
-    const idx = options.findIndex((o) => o.value === value);
+    const idx = normalizedOptions.findIndex((o) => o.value === value);
     setHighlightIndex(idx >= 0 ? idx : 0);
-  }, [open, options, value]);
+  }, [open, normalizedOptions, value]);
 
   useEffect(() => {
     if (!open || highlightIndex < 0 || !listRef.current) return;
@@ -57,7 +62,7 @@ export default function CustomSelect({
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       if (open && highlightIndex >= 0) {
-        selectOption(options[highlightIndex].value);
+        selectOption(normalizedOptions[highlightIndex].value);
       } else {
         setOpen((v) => !v);
       }
@@ -70,7 +75,7 @@ export default function CustomSelect({
         setOpen(true);
         return;
       }
-      setHighlightIndex((i) => Math.min(i + 1, options.length - 1));
+      setHighlightIndex((i) => Math.min(i + 1, normalizedOptions.length - 1));
       return;
     }
 
@@ -140,7 +145,12 @@ export default function CustomSelect({
             highlightIndex >= 0 ? `${triggerId}-opt-${highlightIndex}` : undefined
           }
         >
-          {options.map((opt, index) => {
+          {normalizedOptions.length === 0 ? (
+            <li className="custom-select-empty" role="presentation">
+              No options
+            </li>
+          ) : null}
+          {normalizedOptions.map((opt, index) => {
             const isSelected = opt.value === value;
             const isHighlighted = index === highlightIndex;
             return (

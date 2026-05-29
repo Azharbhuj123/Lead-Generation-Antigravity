@@ -11,6 +11,7 @@ import { SettingsPageSkeleton } from '../ui/PageSkeleton';
 import { useApp } from '../../context/AppContext';
 import BackendSection from '../settings/BackendSection';
 import WorkspaceSection from '../settings/WorkspaceSection';
+import { normalizeAgentModels } from '../../utils/helpers';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
 
 const META = TAB_PAGE_META.settings;
@@ -46,11 +47,16 @@ const SECRET_FORM_KEYS = [
 ];
 
 const SCRAPE_SOURCE_KEYS = [
-  { key: 'remoteok', label: 'RemoteOK' },
-  { key: 'remotive', label: 'Remotive' },
-  { key: 'arbeitnow', label: 'Arbeitnow' },
-  { key: 'jobicy', label: 'Jobicy' },
-  { key: 'google_jobs', label: 'Google Jobs (Firecrawl)' },
+  { key: 'remoteok', label: 'RemoteOK', description: 'Public remote jobs API' },
+  { key: 'remotive', label: 'Remotive', description: 'Curated remote listings' },
+  { key: 'arbeitnow', label: 'Arbeitnow', description: 'Europe-focused board' },
+  { key: 'jobicy', label: 'Jobicy', description: 'Startup & tech roles' },
+  {
+    key: 'google_jobs',
+    label: 'Google Jobs',
+    description: 'Discovery via Firecrawl',
+    requiresFirecrawl: true,
+  },
 ];
 
 function parseScrapeSources(raw) {
@@ -282,17 +288,18 @@ export default function SettingsPanel() {
 
   const modelOptions = useMemo(() => {
     const agent = (agents || []).find((a) => a.id === form.ai_provider);
-    if (!agent?.models?.length) return [];
+    const catalog = normalizeAgentModels(agent?.models);
+    if (!catalog.length) return [];
 
     if (form.ai_provider === 'google' && googleLiveModels.length > 0) {
       const seen = new Set();
       const merged = [];
-      for (const m of googleLiveModels) {
+      for (const m of normalizeAgentModels(googleLiveModels)) {
         if (seen.has(m.id)) continue;
         seen.add(m.id);
-        merged.push({ value: m.id, label: m.label || m.id });
+        merged.push({ value: m.id, label: m.label });
       }
-      for (const m of agent.models) {
+      for (const m of catalog) {
         if (seen.has(m.id)) continue;
         seen.add(m.id);
         merged.push({ value: m.id, label: m.label });
@@ -300,10 +307,7 @@ export default function SettingsPanel() {
       return merged;
     }
 
-    return agent.models.map((m) => ({
-      value: m.id,
-      label: m.label,
-    }));
+    return catalog.map((m) => ({ value: m.id, label: m.label }));
   }, [agents, form.ai_provider, googleLiveModels]);
 
   const activeAgent = (agents || []).find((a) => a.id === form.ai_provider);
@@ -477,6 +481,10 @@ export default function SettingsPanel() {
                   value={form.ai_model || modelOptions[0]?.value || ''}
                   onChange={(v) => onField('ai_model', v)}
                   options={modelOptions}
+                  disabled={!modelOptions.length}
+                  placeholder={
+                    modelOptions.length ? 'Select…' : 'No models for this provider'
+                  }
                 />
               </div>
               <TextInput
@@ -553,7 +561,7 @@ export default function SettingsPanel() {
                         <code>{agent.default_model}</code>
                       </p>
                       <ul className="settings-agent-models">
-                        {(agent.models || []).map((m) => (
+                        {normalizeAgentModels(agent.models).map((m) => (
                           <li key={m.id}>
                             <span>{m.label}</span>
                             <code>{m.id}</code>
@@ -628,45 +636,129 @@ export default function SettingsPanel() {
             title="Scraper"
             description="Controls how many keywords run when you fetch leads. All leads are stored in your PostgreSQL database — view and edit them in the Leads tab."
           >
-            <div className="settings-grid settings-grid-2">
-              <TextInput
-                id="scrape_ui_max_keywords"
-                label="Keywords per platform (UI scrape)"
-                hint="Use 0 to search all configured keywords"
-                value={form.scrape_ui_max_keywords ?? ''}
-                onChange={(v) => onField('scrape_ui_max_keywords', v)}
-                type="number"
-              />
-            </div>
-            <SecretInput
-              id="firecrawl_api_key"
-              label="Firecrawl API key"
-              saved={isSecretSaved(settings, 'firecrawl_api_key')}
-              value={form.firecrawl_api_key}
-              onChange={(v) => onField('firecrawl_api_key', v)}
-              placeholder={secretPlaceholder('firecrawl_api_key', 'fc-...')}
-              hint="Required for Google Jobs discovery. Get a key at firecrawl.dev."
-            />
-            <p className="settings-group-label">Scrape sources</p>
-            <div className="settings-scrape-sources">
-              {SCRAPE_SOURCE_KEYS.map((src) => (
-                <label key={src.key} className="settings-check">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(form.scrape_sources?.[src.key])}
-                    onChange={(e) =>
-                      setForm((f) => ({
-                        ...f,
-                        scrape_sources: {
-                          ...f.scrape_sources,
-                          [src.key]: e.target.checked,
-                        },
-                      }))
-                    }
-                  />
-                  <span>{src.label}</span>
-                </label>
-              ))}
+            <div className="settings-scraper">
+              <div className="settings-scraper-limits">
+                <TextInput
+                  id="scrape_ui_max_keywords"
+                  label="Keywords per platform (UI scrape)"
+                  hint="Use 0 to search all configured keywords"
+                  value={form.scrape_ui_max_keywords ?? ''}
+                  onChange={(v) => onField('scrape_ui_max_keywords', v)}
+                  type="number"
+                />
+              </div>
+
+              <div className="settings-scraper-firecrawl">
+                <SecretInput
+                  id="firecrawl_api_key"
+                  label="Firecrawl API key"
+                  saved={isSecretSaved(settings, 'firecrawl_api_key')}
+                  value={form.firecrawl_api_key}
+                  onChange={(v) => onField('firecrawl_api_key', v)}
+                  placeholder={secretPlaceholder('firecrawl_api_key', 'fc-...')}
+                  hint={
+                    <>
+                      Required for Google Jobs. Get a key at{' '}
+                      <a
+                        href="https://firecrawl.dev"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="settings-link"
+                      >
+                        firecrawl.dev
+                      </a>
+                      .
+                    </>
+                  }
+                />
+              </div>
+
+              <div className="settings-scraper-sources">
+                <div className="settings-scraper-sources-head">
+                  <p className="settings-group-label">Scrape sources</p>
+                  <p className="settings-hint settings-scraper-sources-desc">
+                    Choose which job boards to query when you run a scrape from Leads.
+                  </p>
+                  <div className="settings-scraper-sources-actions">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          scrape_sources: Object.fromEntries(
+                            SCRAPE_SOURCE_KEYS.map((s) => [s.key, true])
+                          ),
+                        }))
+                      }
+                    >
+                      Select all
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          scrape_sources: Object.fromEntries(
+                            SCRAPE_SOURCE_KEYS.map((s) => [s.key, false])
+                          ),
+                        }))
+                      }
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                </div>
+                <div
+                  className="settings-scrape-source-grid"
+                  role="group"
+                  aria-label="Scrape sources"
+                >
+                  {SCRAPE_SOURCE_KEYS.map((src) => {
+                    const checked = Boolean(form.scrape_sources?.[src.key]);
+                    return (
+                      <label
+                        key={src.key}
+                        className={`settings-scrape-source-chip${checked ? ' is-on' : ''}`}
+                      >
+                        <span className="settings-scrape-source-chip-head">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) =>
+                              setForm((f) => ({
+                                ...f,
+                                scrape_sources: {
+                                  ...f.scrape_sources,
+                                  [src.key]: e.target.checked,
+                                },
+                              }))
+                            }
+                          />
+                          <span className="settings-scrape-source-chip-label">
+                            {src.label}
+                          </span>
+                        </span>
+                        {src.description && (
+                          <span className="settings-scrape-source-chip-desc">
+                            {src.description}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  })}
+                </div>
+                {form.scrape_sources?.google_jobs &&
+                  !isSecretSaved(settings, 'firecrawl_api_key') &&
+                  !String(form.firecrawl_api_key || '').trim() && (
+                    <AlertBanner
+                      type="warning"
+                      title="Firecrawl key needed"
+                      message="Google Jobs is enabled but no Firecrawl API key is saved yet."
+                    />
+                  )}
+              </div>
             </div>
           </SettingsSection>
 

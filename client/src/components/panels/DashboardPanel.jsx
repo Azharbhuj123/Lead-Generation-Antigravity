@@ -9,7 +9,12 @@ import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { useDailyBriefMutation } from '../../hooks/useDashboard';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
-import { formatTimestamp, formatTodayDate, formatValue } from '../../utils/helpers';
+import {
+  formatTimestamp,
+  formatTodayDate,
+  formatValue,
+  normalizeAgentModels,
+} from '../../utils/helpers';
 
 const DASH_META = TAB_PAGE_META.dashboard;
 
@@ -101,7 +106,7 @@ export default function DashboardPanel() {
     [agents, aiProvider]
   );
   const activeModelLabel = useMemo(() => {
-    const models = activeAgentMeta?.models || [];
+    const models = normalizeAgentModels(activeAgentMeta?.models);
     const match = models.find((m) => m.id === aiModel);
     return match?.label || aiModel || activeAgentMeta?.default_model || '—';
   }, [activeAgentMeta, aiModel]);

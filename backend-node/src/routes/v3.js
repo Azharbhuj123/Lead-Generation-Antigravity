@@ -11,12 +11,21 @@ router.get('/health', (_req, res) => {
   res.json({ status: 'ok', version: APP_VERSION, backend: 'node' });
 });
 
+function normalizeCatalogModel(entry) {
+  if (typeof entry === 'string') {
+    return { id: entry, label: entry };
+  }
+  const id = entry?.id ?? entry?.value ?? '';
+  const label = entry?.label ?? entry?.name ?? id;
+  return { id: String(id), label: String(label || id) };
+}
+
 router.get('/agents', (_req, res) => {
   const agents = Object.entries(AI_AGENTS).map(([id, meta]) => ({
     id,
     label: meta.label,
     default_model: meta.default_model,
-    models: meta.models,
+    models: (meta.models || []).map(normalizeCatalogModel),
     key_field: meta.key_field,
     free_tier_note: meta.free_tier_note,
   }));
