@@ -28,12 +28,19 @@ export default function CustomSelect({
   useEffect(() => {
     if (!open) return undefined;
 
-    const onDocMouseDown = (e) => {
+    const onDocClick = (e) => {
       if (!rootRef.current?.contains(e.target)) setOpen(false);
     };
 
-    document.addEventListener('mousedown', onDocMouseDown);
-    return () => document.removeEventListener('mousedown', onDocMouseDown);
+    // Defer so the opening click does not immediately close the menu.
+    const timerId = window.setTimeout(() => {
+      document.addEventListener('click', onDocClick, true);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timerId);
+      document.removeEventListener('click', onDocClick, true);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -47,8 +54,10 @@ export default function CustomSelect({
 
   useEffect(() => {
     if (!open || highlightIndex < 0 || !listRef.current) return;
-    const el = listRef.current.children[highlightIndex];
-    el?.scrollIntoView({ block: 'nearest' });
+    const optionButtons = listRef.current.querySelectorAll(
+      '.custom-select-option'
+    );
+    optionButtons[highlightIndex]?.scrollIntoView({ block: 'nearest' });
   }, [highlightIndex, open]);
 
   const selectOption = (optValue) => {
@@ -117,7 +126,10 @@ export default function CustomSelect({
         type="button"
         id={triggerId}
         className="custom-select-trigger"
-        onClick={() => !disabled && setOpen((v) => !v)}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!disabled) setOpen((v) => !v);
+        }}
         onKeyDown={onTriggerKeyDown}
         disabled={disabled}
         aria-haspopup="listbox"
@@ -168,7 +180,11 @@ export default function CustomSelect({
                     .filter(Boolean)
                     .join(' ')}
                   onMouseEnter={() => setHighlightIndex(index)}
-                  onClick={() => selectOption(opt.value)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    selectOption(opt.value);
+                  }}
                 >
                   <span>{opt.label}</span>
                   {isSelected && (

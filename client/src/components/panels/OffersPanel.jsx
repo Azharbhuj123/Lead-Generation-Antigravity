@@ -1,27 +1,19 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Badge from '../Badge';
 import ConfirmDialog from '../leads/ConfirmDialog';
+import OfferFormModal from '../offers/OfferFormModal';
+import OfferViewModal from '../offers/OfferViewModal';
 import AlertBanner from '../ui/AlertBanner';
-import CustomSelect from '../ui/CustomSelect';
-import CustomTextarea from '../ui/CustomTextarea';
 import EmptyState from '../ui/EmptyState';
 import Icon from '../ui/Icon';
-import IconButton from '../ui/IconButton';
 import PageHeader from '../ui/PageHeader';
 import { OffersPageSkeleton } from '../ui/PageSkeleton';
 import Spinner from '../ui/Spinner';
 import { useApp } from '../../context/AppContext';
 import { TAB_PAGE_META, TAB_PAGE_TITLES } from '../../utils/pageTitle';
-
-const OFFERS_META = TAB_PAGE_META.offers;
 import { formatValue } from '../../utils/helpers';
 
-const OFFER_TYPE_OPTIONS = [
-  { value: 'One-time', label: 'One-time' },
-  { value: 'Monthly retainer', label: 'Monthly retainer' },
-  { value: 'Per seat', label: 'Per seat' },
-  { value: 'Custom', label: 'Custom' },
-];
+const OFFERS_META = TAB_PAGE_META.offers;
 
 const EMPTY_FORM = {
   name: '',
@@ -51,7 +43,7 @@ function OfferCardHeader({ icon, title, hint, action }) {
   );
 }
 
-function OfferCard({ offer, index, onRemove, onEdit }) {
+function OfferCard({ offer, index, onView, onEdit, onRemove }) {
   return (
     <article
       className={`offers-offer-card ${offer.featured ? 'is-flagship' : ''}`}
@@ -67,31 +59,43 @@ function OfferCard({ offer, index, onRemove, onEdit }) {
             Offer {String(index + 1).padStart(2, '0')}
           </span>
         )}
-        <div className="offers-offer-actions">
-          <IconButton
-            icon="pencil"
-            label={`Edit ${offer.name}`}
-            onClick={onEdit}
-          />
-          <IconButton
-            icon="trash"
-            label={`Remove ${offer.name}`}
-            variant="btn-danger"
-            onClick={onRemove}
-          />
-        </div>
       </div>
-      <h3 className="offers-offer-name">{offer.name}</h3>
-      <p className="offers-offer-icp">
-        <Icon name="users" size={14} />
-        <span>{offer.who}</span>
-      </p>
-      <p className="offers-offer-promise">{offer.outcome}</p>
+
+      <button
+        type="button"
+        className="offers-offer-body-btn"
+        onClick={onView}
+      >
+        <h3 className="offers-offer-name">{offer.name}</h3>
+        <p className="offers-offer-icp">
+          <Icon name="users" size={14} />
+          <span>{offer.who}</span>
+        </p>
+        <p className="offers-offer-promise">{offer.outcome}</p>
+      </button>
+
       <div className="offers-offer-footer">
         <Badge variant="gray">{offer.type}</Badge>
-        <div className="offers-offer-price-block">
-          <span className="offers-offer-price">{formatValue(offer.price)}</span>
-        </div>
+        <span className="offers-offer-price">{formatValue(offer.price)}</span>
+      </div>
+
+      <div className="offers-offer-actions">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onView}>
+          <Icon name="eye" size={14} />
+          View
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onEdit}>
+          <Icon name="pencil" size={14} />
+          Edit
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm btn-danger-text"
+          onClick={onRemove}
+        >
+          <Icon name="trash" size={14} />
+          Delete
+        </button>
       </div>
     </article>
   );
@@ -100,9 +104,10 @@ function OfferCard({ offer, index, onRemove, onEdit }) {
 export default function OffersPanel() {
   const { state, addOffer, removeOffer, editOffer, runAi, leadsLoading } = useApp();
 
-  const formRef = useRef(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [editingId, setEditingId] = useState(null);
+  const [formModal, setFormModal] = useState(null);
+  const [viewOffer, setViewOffer] = useState(null);
+  const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
   const [toast, setToast] = useState(null);
@@ -127,33 +132,14 @@ export default function OffersPanel() {
     setToast({ type, title, message });
   };
 
-  const handleAdd = async () => {
-    setFormError(null);
-    if (!form.name.trim()) {
-      setFormError('Offer name is required.');
-      return;
-    }
-    const payload = {
-      name: form.name.trim(),
-      who: form.who.trim() || '—',
-      outcome: form.outcome.trim() || '—',
-      price: Number(form.price) || 0,
-      type: form.type,
-      featured: Boolean(form.featured),
-    };
-    if (editingId) {
-      await editOffer(editingId, payload);
-      setEditingId(null);
-      showToast('success', 'Offer updated', `${payload.name} saved.`);
-    } else {
-      await addOffer(payload);
-      showToast('success', 'Offer added', `${payload.name} is in your stack.`);
-    }
+  const openCreateModal = () => {
     setForm({ ...EMPTY_FORM });
+    setFormError(null);
+    setFormModal('create');
   };
 
-  const startEdit = (offer) => {
-    setEditingId(offer.id);
+  const openEditModal = (offer) => {
+    setViewOffer(null);
     setForm({
       name: offer.name,
       price: String(offer.price ?? ''),
@@ -162,13 +148,59 @@ export default function OffersPanel() {
       outcome: offer.outcome,
       featured: offer.featured,
     });
-    scrollToForm();
+    setFormError(null);
+    setFormModal({ mode: 'edit', id: offer.id });
+  };
+
+  const closeFormModal = () => {
+    if (saving) return;
+    setFormModal(null);
+    setFormError(null);
+  };
+
+  const handleFormSubmit = async () => {
+    setFormError(null);
+    if (!form.name.trim()) {
+      setFormError('Offer name is required.');
+      return;
+    }
+
+    const payload = {
+      name: form.name.trim(),
+      who: form.who.trim() || '—',
+      outcome: form.outcome.trim() || '—',
+      price: Number(form.price) || 0,
+      type: form.type,
+      featured: Boolean(form.featured),
+    };
+
+    const isEdit = formModal?.mode === 'edit';
+    setSaving(true);
+    try {
+      if (isEdit) {
+        await editOffer(formModal.id, payload);
+        showToast('success', 'Offer updated', `${payload.name} saved.`);
+      } else {
+        await addOffer(payload);
+        showToast('success', 'Offer created', `${payload.name} added to your stack.`);
+      }
+      setFormModal(null);
+      setForm({ ...EMPTY_FORM });
+    } catch (e) {
+      setFormError(e.message || 'Could not save offer.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   const aiRefineOffer = async () => {
     setFormError(null);
     if (!state.offers.length) {
-      setFormError('Add at least one offer before running AI positioning.');
+      showToast(
+        'warning',
+        'Add an offer first',
+        'Create at least one package before running AI positioning.'
+      );
       return;
     }
     setAiLoading(true);
@@ -176,15 +208,14 @@ export default function OffersPanel() {
       await runAi('offer_positioning');
       showToast('success', 'Analysis ready', 'Review positioning advice in the modal.');
     } catch (e) {
-      showToast('error', 'Analysis failed', e.message || 'Check backend AI config.');
+      showToast('error', 'Analysis failed', e.message || 'Check Settings → AI agent.');
     } finally {
       setAiLoading(false);
     }
   };
 
-  const scrollToForm = () => {
-    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
+  const formModalOpen = formModal === 'create' || formModal?.mode === 'edit';
+  const formModalMode = formModal?.mode === 'edit' ? 'edit' : 'create';
 
   return (
     <>
@@ -196,7 +227,7 @@ export default function OffersPanel() {
         eyebrow={OFFERS_META.eyebrow}
         actions={
           <>
-            <button type="button" className="btn" onClick={scrollToForm}>
+            <button type="button" className="btn btn-accent" onClick={openCreateModal}>
               <Icon name="plus" size={16} />
               New offer
             </button>
@@ -211,7 +242,7 @@ export default function OffersPanel() {
               ) : (
                 <Icon name="sparkles" size={16} />
               )}
-              {aiLoading ? 'Analysing…' : 'AI refine positioning'}
+              {aiLoading ? 'Analysing…' : 'AI positioning'}
             </button>
           </>
         }
@@ -228,211 +259,177 @@ export default function OffersPanel() {
           />
         )}
 
-        {formError && (
-          <AlertBanner
-            type="warning"
-            message={formError}
-            onDismiss={() => setFormError(null)}
-            autoDismissMs={5000}
-          />
-        )}
-
         {leadsLoading ? (
           <OffersPageSkeleton />
         ) : (
           <>
-        <section className="offers-stats" aria-label="Offer metrics">
-          <div className="offers-stat">
-            <span className="offers-stat-icon" aria-hidden="true">
-              <Icon name="package" size={18} />
-            </span>
-            <div>
-              <span className="offers-stat-label">Active offers</span>
-              <span className="offers-stat-value">{offerStats.total}</span>
-            </div>
-          </div>
-          <div className="offers-stat">
-            <span className="offers-stat-icon offers-stat-icon--green" aria-hidden="true">
-              <Icon name="star" size={18} />
-            </span>
-            <div>
-              <span className="offers-stat-label">Flagship</span>
-              <span className="offers-stat-value">{offerStats.flagship}</span>
-            </div>
-          </div>
-          <div className="offers-stat">
-            <span className="offers-stat-icon offers-stat-icon--blue" aria-hidden="true">
-              <Icon name="dollar-sign" size={18} />
-            </span>
-            <div>
-              <span className="offers-stat-label">Avg. price</span>
-              <span className="offers-stat-value">
-                {offerStats.avg ? formatValue(offerStats.avg) : '—'}
-              </span>
-            </div>
-          </div>
-          <div className="offers-stat">
-            <span className="offers-stat-icon" aria-hidden="true">
-              <Icon name="bar-chart" size={18} />
-            </span>
-            <div>
-              <span className="offers-stat-label">Top price</span>
-              <span className="offers-stat-value">
-                {offerStats.max ? formatValue(offerStats.max) : '—'}
-              </span>
-            </div>
-          </div>
-        </section>
-
-        <section className="card offers-card">
-          <OfferCardHeader
-            icon="package"
-            title="Your offer stack"
-            hint={
-              state.offers.length
-                ? `${state.offers.length} package${state.offers.length === 1 ? '' : 's'} in market`
-                : 'Define what you sell before refining with AI'
-            }
-          />
-          {state.offers.length ? (
-            <div className="offers-grid">
-              {state.offers.map((o, i) => (
-                <OfferCard
-                  key={o.id ?? i}
-                  offer={o}
-                  index={i}
-                  onEdit={() => startEdit(o)}
-                  onRemove={() => setDeleteId(o.id)}
-                />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              iconName="package"
-              title="No offers yet"
-              description="Add your flagship package and any tiered offers so AI can sharpen positioning and pricing."
-            >
-              <button type="button" className="btn btn-accent btn-sm" onClick={scrollToForm}>
-                <Icon name="plus" size={14} />
-                Create first offer
-              </button>
-            </EmptyState>
-          )}
-        </section>
-
-        <div className="offers-grid-2">
-          <section
-            ref={formRef}
-            className="card offers-card offers-form-card"
-            id="offers-create"
-          >
-            <OfferCardHeader
-              icon="plus"
-              title={editingId ? 'Edit offer' : 'Create new offer'}
-              hint="Name, ICP, outcome, and price — keep promises specific"
-            />
-            <div className="offers-form-stack">
-              <label className="offers-field">
-                <span className="label">Offer name</span>
-                <input
-                  className="input"
-                  placeholder="e.g. Clinic Growth Sprint"
-                  value={form.name}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, name: e.target.value }))
-                  }
-                />
-              </label>
-              <div className="offers-form-row-2">
-                <label className="offers-field">
-                  <span className="label">Price (USD)</span>
-                  <input
-                    className="input"
-                    type="number"
-                    min="0"
-                    placeholder="1500"
-                    value={form.price}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, price: e.target.value }))
-                    }
-                  />
-                </label>
-                <CustomSelect
-                  label="Billing type"
-                  value={form.type}
-                  onChange={(v) => setForm((f) => ({ ...f, type: v }))}
-                  options={OFFER_TYPE_OPTIONS}
-                />
+            <section className="offers-stats" aria-label="Offer metrics">
+              <div className="offers-stat">
+                <span className="offers-stat-icon" aria-hidden="true">
+                  <Icon name="package" size={18} />
+                </span>
+                <div>
+                  <span className="offers-stat-label">Active offers</span>
+                  <span className="offers-stat-value">{offerStats.total}</span>
+                </div>
               </div>
-              <CustomTextarea
-                className="offers-field"
-                label="Who it's for (ICP)"
-                rows={2}
-                placeholder="Private clinic owners with 5–20 staff…"
-                value={form.who}
-                onChange={(who) => setForm((f) => ({ ...f, who }))}
-              />
-              <CustomTextarea
-                className="offers-field"
-                label="Key outcome / promise"
-                rows={3}
-                placeholder="Book 30 more patients per month using our digital intake system…"
-                value={form.outcome}
-                onChange={(outcome) => setForm((f) => ({ ...f, outcome }))}
-              />
-              <label className="offers-field offers-check">
-                <input
-                  type="checkbox"
-                  checked={Boolean(form.featured)}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, featured: e.target.checked }))
+              <div className="offers-stat">
+                <span
+                  className="offers-stat-icon offers-stat-icon--green"
+                  aria-hidden="true"
+                >
+                  <Icon name="star" size={18} />
+                </span>
+                <div>
+                  <span className="offers-stat-label">Flagship</span>
+                  <span className="offers-stat-value">{offerStats.flagship}</span>
+                </div>
+              </div>
+              <div className="offers-stat">
+                <span
+                  className="offers-stat-icon offers-stat-icon--blue"
+                  aria-hidden="true"
+                >
+                  <Icon name="dollar-sign" size={18} />
+                </span>
+                <div>
+                  <span className="offers-stat-label">Avg. price</span>
+                  <span className="offers-stat-value">
+                    {offerStats.avg ? formatValue(offerStats.avg) : '—'}
+                  </span>
+                </div>
+              </div>
+              <div className="offers-stat">
+                <span className="offers-stat-icon" aria-hidden="true">
+                  <Icon name="bar-chart" size={18} />
+                </span>
+                <div>
+                  <span className="offers-stat-label">Top price</span>
+                  <span className="offers-stat-value">
+                    {offerStats.max ? formatValue(offerStats.max) : '—'}
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <div className="offers-main-layout">
+              <section className="card offers-card offers-stack-card">
+                <OfferCardHeader
+                  icon="package"
+                  title="Your offer stack"
+                  hint={
+                    state.offers.length
+                      ? `${state.offers.length} package${state.offers.length === 1 ? '' : 's'} · click a card to view details`
+                      : 'Packages you sell — create one to start positioning'
+                  }
+                  action={
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-accent"
+                      onClick={openCreateModal}
+                    >
+                      <Icon name="plus" size={14} />
+                      Add offer
+                    </button>
                   }
                 />
-                <span>Flagship offer</span>
-              </label>
-              <button
-                type="button"
-                className="btn btn-accent offers-add-btn"
-                onClick={handleAdd}
-              >
-                <Icon name="plus" size={16} />
-                {editingId ? 'Save changes' : 'Add offer'}
-              </button>
-            </div>
-          </section>
+                {state.offers.length ? (
+                  <div className="offers-grid">
+                    {state.offers.map((o, i) => (
+                      <OfferCard
+                        key={o.id ?? i}
+                        offer={o}
+                        index={i}
+                        onView={() => setViewOffer(o)}
+                        onEdit={() => openEditModal(o)}
+                        onRemove={() => setDeleteId(o.id)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <EmptyState
+                    iconName="package"
+                    title="No offers yet"
+                    description="Define your flagship package and any tiers so AI can sharpen positioning and pricing."
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-accent btn-sm"
+                      onClick={openCreateModal}
+                    >
+                      <Icon name="plus" size={14} />
+                      Create first offer
+                    </button>
+                  </EmptyState>
+                )}
+              </section>
 
-          <section className="card offers-card offers-ai-card">
-            <OfferCardHeader
-              icon="sparkles"
-              title="AI positioning coach"
-              hint="Strengths, weak spots, and pricing perspective"
-            />
-            <div className="offers-ai-placeholder">
-              <Icon name="sparkles" size={20} />
-              <p>
-                Add your offers, then run AI refine for direct feedback on
-                which package to lead with. Results open in a modal.
-              </p>
-              <button
-                type="button"
-                className="btn btn-ai btn-sm"
-                onClick={aiRefineOffer}
-                disabled={!state.offers.length || aiLoading}
-              >
-                <Icon name="sparkles" size={14} />
-                Run analysis
-              </button>
+              <section className="card offers-card offers-ai-card">
+                <OfferCardHeader
+                  icon="sparkles"
+                  title="AI positioning coach"
+                  hint="Strengths, gaps, and which offer to lead with"
+                />
+                <div className="offers-ai-panel">
+                  <div className="offers-ai-panel-icon" aria-hidden="true">
+                    <Icon name="sparkles" size={22} />
+                  </div>
+                  <p>
+                    Once your stack has packages, run AI positioning for direct
+                    feedback on pricing, promise clarity, and which offer to
+                    feature first.
+                  </p>
+                  <ul className="offers-ai-tips">
+                    <li>Compare flagship vs. entry-tier positioning</li>
+                    <li>Spot weak or overlapping promises</li>
+                    <li>Get suggestions before sales calls</li>
+                  </ul>
+                  <button
+                    type="button"
+                    className="btn btn-ai"
+                    onClick={aiRefineOffer}
+                    disabled={!state.offers.length || aiLoading}
+                  >
+                    {aiLoading ? (
+                      <Spinner size="sm" />
+                    ) : (
+                      <Icon name="sparkles" size={16} />
+                    )}
+                    {aiLoading ? 'Analysing stack…' : 'Run AI analysis'}
+                  </button>
+                </div>
+              </section>
             </div>
-          </section>
-        </div>
           </>
         )}
       </div>
 
+      <OfferFormModal
+        open={formModalOpen}
+        mode={formModalMode}
+        form={form}
+        onChange={setForm}
+        onSubmit={handleFormSubmit}
+        onClose={closeFormModal}
+        saving={saving}
+        error={formError}
+      />
+
+      <OfferViewModal
+        open={viewOffer != null}
+        offer={viewOffer}
+        onClose={() => setViewOffer(null)}
+        onEdit={() => openEditModal(viewOffer)}
+        onDelete={() => {
+          setDeleteId(viewOffer.id);
+          setViewOffer(null);
+        }}
+      />
+
       <ConfirmDialog
         open={deleteId != null}
         title="Remove this offer?"
-        message="It will be removed from your offer stack."
+        message="It will be permanently removed from your offer stack."
         confirmLabel="Remove"
         danger
         onConfirm={async () => {

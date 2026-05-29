@@ -20,6 +20,13 @@ class OutreachCreate(BaseModel):
     note: str = ""
 
 
+class OutreachUpdate(BaseModel):
+    name: Optional[str] = None
+    channel: Optional[str] = None
+    status: Optional[str] = None
+    note: Optional[str] = None
+
+
 class OfferCreate(BaseModel):
     name: str
     who: str = ""
@@ -87,6 +94,20 @@ def create_outreach(
     db: Annotated[Database, Depends(get_tenant_db)],
 ):
     return db.add_outreach(body.model_dump())
+
+
+@router.patch("/outreach/{entry_id}")
+def patch_outreach(
+    entry_id: int,
+    body: OutreachUpdate,
+    _user: Annotated[dict, Depends(get_current_user)],
+    db: Annotated[Database, Depends(get_tenant_db)],
+):
+    updates = body.model_dump(exclude_unset=True)
+    entry = db.update_outreach(entry_id, updates)
+    if not entry:
+        raise HTTPException(status_code=404, detail="Outreach entry not found")
+    return entry
 
 
 @router.delete("/outreach/{entry_id}")

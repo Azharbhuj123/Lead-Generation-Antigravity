@@ -11,7 +11,9 @@ import ContentPanel from './components/panels/ContentPanel';
 import OffersPanel from './components/panels/OffersPanel';
 import TrackerPanel from './components/panels/TrackerPanel';
 import SettingsPanel from './components/panels/SettingsPanel';
+import OnboardingScreen from './components/onboarding/OnboardingScreen';
 import AiResponseModal from './components/AiResponseModal';
+import { useOnboarding } from './hooks/useOnboarding';
 import AuthScreen from './components/auth/AuthScreen';
 import { AppProvider, useApp } from './context/AppContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -37,7 +39,9 @@ function AppShell() {
     aiProvider,
     aiModal,
     closeAiModal,
+    settingsLoading,
   } = useApp();
+  const { needsOnboarding, showMobileSetupHint } = useOnboarding();
   const [menuOpen, setMenuOpen] = useState(false);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -65,6 +69,10 @@ function AppShell() {
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [menuOpen, closeMenu]);
+
+  if (!settingsLoading && needsOnboarding) {
+    return <OnboardingScreen />;
+  }
 
   return (
     <div className="app">
@@ -107,6 +115,19 @@ function AppShell() {
       />
 
       <main className="main" id="main-content">
+        {showMobileSetupHint && (
+          <div className="mobile-setup-banner" role="status">
+            <Icon name="sparkles" size={16} />
+            <span>Finish setup on desktop for the full onboarding experience.</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setActiveTab('settings')}
+            >
+              Settings
+            </button>
+          </div>
+        )}
         {Object.entries(PANELS).map(([id, Panel]) => (
           <div
             key={id}

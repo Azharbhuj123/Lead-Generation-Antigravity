@@ -277,8 +277,40 @@ export function AppProvider({ children }) {
   };
 
   const patchOutreach = async (id, updates) => {
-    await updateOutreach(id, updates);
-    await invalidateWorkspace();
+    const entryId = Number(id);
+    const previous = queryClient.getQueryData(queryKeys.workspace);
+
+    queryClient.setQueryData(queryKeys.workspace, (old) => {
+      if (!old?.outreach) return old;
+      return {
+        ...old,
+        outreach: old.outreach.map((o) =>
+          Number(o.id) === entryId ? { ...o, ...updates } : o
+        ),
+      };
+    });
+
+    try {
+      const updated = await updateOutreach(entryId, updates);
+      queryClient.setQueryData(queryKeys.workspace, (old) => {
+        if (!old?.outreach) return old;
+        return {
+          ...old,
+          outreach: old.outreach.map((o) =>
+            Number(o.id) === entryId ? { ...o, ...updated } : o
+          ),
+        };
+      });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+      return updated;
+    } catch (err) {
+      if (previous) {
+        queryClient.setQueryData(queryKeys.workspace, previous);
+      } else {
+        await invalidateWorkspace();
+      }
+      throw err;
+    }
   };
 
   const addTemplate = async (template) => {
@@ -354,6 +386,7 @@ export function AppProvider({ children }) {
     try {
       const res = await updateSettings(payload);
       await refreshSettings();
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       await queryClient.invalidateQueries({ queryKey: queryKeys.googleModels });
       if (res.active_provider) setAiProvider(res.active_provider);
       if (res.active_model) setAiModel(res.active_model);
@@ -481,11 +514,16 @@ export function AppProvider({ children }) {
     [dashboard]
   );
 
+  const insights = useMemo(() => dashboard?.insights ?? [], [dashboard]);
+  const setupHealth = useMemo(() => dashboard?.setupHealth ?? null, [dashboard]);
+
   const value = {
     activeTab,
     setActiveTab,
     state,
     dashboard,
+    insights,
+    setupHealth,
     stats,
     pipelineStages,
     recentActivity,

@@ -66,6 +66,8 @@ export default function DashboardPanel() {
     setActiveTab,
     setAiModalState,
     dashboard,
+    insights,
+    setupHealth,
     buildPlan,
     hotLeadCount,
     pipelineStages,
@@ -81,7 +83,9 @@ export default function DashboardPanel() {
 
   const hero = dashboard?.hero ?? null;
   const metrics = dashboard?.metrics ?? [];
+  const dashInsights = insights?.length ? insights : dashboard?.insights ?? [];
   const priorities = dashboard?.priorities ?? [];
+  const health = setupHealth ?? dashboard?.setupHealth ?? null;
   const maxStageCount = useMemo(
     () =>
       Math.max(
@@ -184,19 +188,67 @@ export default function DashboardPanel() {
           <DashboardPageSkeleton />
         ) : (
           <>
+            {health && (
+              <section className="dash-setup-health" aria-label="Workspace setup">
+                <div className="dash-setup-health-chips">
+                  <span
+                    className={`dash-setup-chip${health.hasFocus ? ' is-ok' : ''}`}
+                  >
+                    <Icon name={health.hasFocus ? 'check' : 'target'} size={14} />
+                    Market focus
+                  </span>
+                  <span
+                    className={`dash-setup-chip${health.aiReady ? ' is-ok' : ''}`}
+                  >
+                    <Icon name={health.aiReady ? 'check' : 'sparkles'} size={14} />
+                    AI connected
+                  </span>
+                  <span
+                    className={`dash-setup-chip${health.hasLeads ? ' is-ok' : ''}`}
+                  >
+                    <Icon name={health.hasLeads ? 'check' : 'users'} size={14} />
+                    Leads in pipeline
+                  </span>
+                  <span
+                    className={`dash-setup-chip${health.hasOutreach ? ' is-ok' : ''}`}
+                  >
+                    <Icon name={health.hasOutreach ? 'check' : 'send'} size={14} />
+                    Outreach logged
+                  </span>
+                </div>
+                {!health.aiReady && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-ghost dash-setup-cta"
+                    onClick={() => setActiveTab('settings')}
+                  >
+                    Connect AI in Settings
+                  </button>
+                )}
+              </section>
+            )}
+
             <section className="dash-hero" aria-label="Today at a glance">
               <div className="dash-hero-copy">
                 <p className="dash-hero-eyebrow">
-                  {hero?.tagline ?? 'Growth OS v3 · HealthTech'}
+                  {hero?.tagline ?? 'Growth OS · Lead Generation'}
                 </p>
                 <h1 className="dash-hero-title">
-                  {`You have ${hero?.leadCount ?? 0} lead${hero?.leadCount === 1 ? '' : 's'} in play`}
+                  {hero?.headline ??
+                    `You have ${hero?.leadCount ?? 0} lead${hero?.leadCount === 1 ? '' : 's'} in play`}
                 </h1>
                 <p className="dash-hero-desc">
-                  {hotLeadCount > 0
-                    ? `${hotLeadCount} hot opportunit${hotLeadCount === 1 ? 'y' : 'ies'} need attention. Focus outreach and follow-ups today.`
-                    : 'Add leads or run a scrape to populate your pipeline, then log outreach to track momentum.'}
+                  {hero?.description ??
+                    (hotLeadCount > 0
+                      ? `${hotLeadCount} hot opportunit${hotLeadCount === 1 ? 'y' : 'ies'} need attention. Focus outreach and follow-ups today.`
+                      : 'Add leads or run a scrape to populate your pipeline, then log outreach to track momentum.')}
                 </p>
+                {hero?.goal && (
+                  <p className="dash-hero-goal">
+                    <Icon name="target" size={14} />
+                    Goal: {hero.goal}
+                  </p>
+                )}
               </div>
               <div className="dash-hero-actions">
                 <button
@@ -223,6 +275,26 @@ export default function DashboardPanel() {
                 <MetricTile key={m.id} {...m} />
               ))}
             </section>
+
+            {dashInsights.length > 0 && (
+              <section className="dash-insights" aria-label="Workspace insights">
+                {dashInsights.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`dash-insight${item.tone ? ` dash-insight--${item.tone}` : ''}`}
+                  >
+                    <span className="dash-insight-icon" aria-hidden="true">
+                      <Icon name={item.icon} size={16} />
+                    </span>
+                    <div className="dash-insight-body">
+                      <span className="dash-insight-label">{item.label}</span>
+                      <span className="dash-insight-value">{item.value}</span>
+                      <span className="dash-insight-sub">{item.sub}</span>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
 
             <section className="dash-brief-section">
               <div className="dash-ai-agent-bar" role="status">
@@ -320,28 +392,60 @@ export default function DashboardPanel() {
                   {priorities.map((item) => (
                     <li
                       key={item.id}
-                      className={`dash-priority dash-priority--${item.tone}`}
+                      className={`dash-priority dash-priority--${item.tone}${item.action ? ' is-clickable' : ''}`}
                     >
-                      <span className="dash-priority-icon" aria-hidden="true">
-                        <Icon name={item.icon} size={16} />
-                      </span>
-                      <div className="dash-priority-body">
-                        <div className="dash-priority-title">{item.title}</div>
-                        <div className="dash-priority-sub">{item.sub}</div>
-                        {typeof item.progress === 'number' && (
-                          <div className="dash-priority-progress">
-                            <div className="prog-wrap">
-                              <div
-                                className="prog-fill"
-                                style={{ width: `${item.progress}%` }}
-                              />
-                            </div>
-                            <span className="dash-priority-pct">
-                              {item.progress}% of daily target
-                            </span>
+                      {item.action ? (
+                        <button
+                          type="button"
+                          className="dash-priority-btn"
+                          onClick={() => setActiveTab(item.action)}
+                        >
+                          <span className="dash-priority-icon" aria-hidden="true">
+                            <Icon name={item.icon} size={16} />
+                          </span>
+                          <div className="dash-priority-body">
+                            <div className="dash-priority-title">{item.title}</div>
+                            <div className="dash-priority-sub">{item.sub}</div>
+                            {typeof item.progress === 'number' && (
+                              <div className="dash-priority-progress">
+                                <div className="prog-wrap">
+                                  <div
+                                    className="prog-fill"
+                                    style={{ width: `${item.progress}%` }}
+                                  />
+                                </div>
+                                <span className="dash-priority-pct">
+                                  {item.progress}% of daily target
+                                </span>
+                              </div>
+                            )}
                           </div>
-                        )}
-                      </div>
+                          <Icon name="chevron-right" size={16} className="dash-priority-go" />
+                        </button>
+                      ) : (
+                        <>
+                          <span className="dash-priority-icon" aria-hidden="true">
+                            <Icon name={item.icon} size={16} />
+                          </span>
+                          <div className="dash-priority-body">
+                            <div className="dash-priority-title">{item.title}</div>
+                            <div className="dash-priority-sub">{item.sub}</div>
+                            {typeof item.progress === 'number' && (
+                              <div className="dash-priority-progress">
+                                <div className="prog-wrap">
+                                  <div
+                                    className="prog-fill"
+                                    style={{ width: `${item.progress}%` }}
+                                  />
+                                </div>
+                                <span className="dash-priority-pct">
+                                  {item.progress}% of daily target
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>

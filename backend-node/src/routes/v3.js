@@ -96,7 +96,14 @@ router.get('/workspace', requireUser, requireWorkspace, async (req, res) => {
 
 router.get('/dashboard', requireUser, requireWorkspace, async (req, res) => {
   const workspace = await req.db.getWorkspaceSnapshot();
-  res.json(buildDashboard(workspace));
+  const settings = await req.db.getRuntimeSettings();
+  const provider = settings.ai_provider || 'anthropic';
+  res.json(
+    buildDashboard(workspace, {
+      ...settings,
+      ai_ready: aiConfigured(settings, provider),
+    })
+  );
 });
 
 router.post('/ai/run', requireUser, requireWorkspace, handleAiRun);

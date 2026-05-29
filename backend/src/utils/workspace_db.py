@@ -218,6 +218,41 @@ class WorkspaceMixin:
             "ts": _ts_ms(row.get("created_at")),
         }
 
+    def update_outreach(self, entry_id, updates=None):
+        updates = updates or {}
+        fields = []
+        params = []
+        for key in ("name", "channel", "status", "note"):
+            if key in updates and updates[key] is not None:
+                fields.append(f"{key} = %s")
+                params.append(updates[key])
+        if not fields:
+            return None
+        params.extend([self.workspace_id, entry_id])
+        with self.conn.cursor() as cursor:
+            cursor.execute(
+                f"""
+                UPDATE outreach_entries SET {", ".join(fields)}
+                WHERE workspace_id = %s AND id = %s
+                RETURNING *
+                """,
+                params,
+            )
+            row = cursor.fetchone()
+        self.conn.commit()
+        if not row:
+            return None
+        if "status" in updates:
+            self._sync_outreach_kpis()
+        return {
+            "id": row["id"],
+            "name": row["name"],
+            "channel": row["channel"],
+            "status": row["status"],
+            "note": row.get("note") or "",
+            "ts": _ts_ms(row.get("created_at")),
+        }
+
     def delete_outreach(self, entry_id):
         with self.conn.cursor() as cursor:
             cursor.execute(

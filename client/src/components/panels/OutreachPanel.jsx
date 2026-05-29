@@ -61,7 +61,7 @@ function statusToneClass(status) {
   return getStatusBadgeClass(status).replace('badge-', '');
 }
 
-function LogStatusSelect({ value, onChange }) {
+function LogStatusSelect({ value, onChange, disabled }) {
   const tone = statusToneClass(value);
   return (
     <CustomSelect
@@ -71,6 +71,7 @@ function LogStatusSelect({ value, onChange }) {
       value={value}
       onChange={onChange}
       options={LOG_STATUSES}
+      disabled={disabled}
     />
   );
 }
@@ -123,6 +124,8 @@ export default function OutreachPanel() {
   const [expandedTmpl, setExpandedTmpl] = useState({});
   const [aiLoading, setAiLoading] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  const [statusSavingId, setStatusSavingId] = useState(null);
+  const [statusError, setStatusError] = useState('');
   const [toast, setToast] = useState(null);
   const [formError, setFormError] = useState(null);
   const [newTemplate, setNewTemplate] = useState({
@@ -468,6 +471,13 @@ export default function OutreachPanel() {
               ) : null
             }
           />
+          {statusError && (
+            <AlertBanner
+              type="error"
+              message={statusError}
+              onDismiss={() => setStatusError('')}
+            />
+          )}
           {filteredLog.length ? (
             <ul className="outreach-log-list">
               {filteredLog.map((o) => (
@@ -502,8 +512,22 @@ export default function OutreachPanel() {
                   </div>
                   <div className="outreach-log-status-row">
                     <LogStatusSelect
-                      value={o.status}
-                      onChange={(v) => patchOutreach(o.id, { status: v })}
+                      value={o.status || 'Sent'}
+                      disabled={statusSavingId === o.id}
+                      onChange={async (v) => {
+                        if (v === o.status) return;
+                        setStatusError('');
+                        setStatusSavingId(o.id);
+                        try {
+                          await patchOutreach(o.id, { status: v });
+                        } catch (err) {
+                          setStatusError(
+                            err.message || 'Could not update outreach status'
+                          );
+                        } finally {
+                          setStatusSavingId(null);
+                        }
+                      }}
                     />
                   </div>
                 </li>
